@@ -53,13 +53,34 @@ export interface AmbiguityRecord {
 /** A user's recorded decisions, keyed by signature. */
 export type ResolutionMap = ReadonlyMap<string, string>;
 
+/** Greek letter names, normalised alongside single letters as variables. */
+const GREEK_NAMES =
+  'alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|omicron|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega';
+
+/** A standalone variable: one letter, or a Greek letter name. */
+const VARIABLE = new RegExp(String.raw`\b(?:[a-z]|${GREEK_NAMES})\b`, 'g');
+
 /**
  * Builds the signature for an ambiguity site.
  *
- * Whitespace is collapsed and case folded so that `sin X  squared` and
- * `sin x squared` share a resolution — the reading a user wants does not depend
- * on how they spaced or capitalised it.
+ * Two normalisations, each widening what a single decision covers:
+ *
+ * **Whitespace and case** — `sin X  squared` and `sin x squared` share a
+ * resolution, because the reading a user wants does not depend on how they
+ * spaced or capitalised it.
+ *
+ * **Variable names** — every standalone variable becomes `_`, so
+ * `sin x squared` and `sin theta squared` share a resolution too. This is the
+ * important one: the user's preference is about how *`fn <var> squared`* reads,
+ * not about `x` specifically. Keying on the literal text would ask the same
+ * question again for every variable they ever use, which is a worse experience
+ * than guessing would have been.
  */
 export function ambiguitySignature(kind: AmbiguityKind, sourceText: string): string {
-  return `${kind}:${sourceText.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+  const normalised = sourceText
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(VARIABLE, '_');
+  return `${kind}:${normalised}`;
 }

@@ -151,15 +151,25 @@ branches into a parse forest, never asks the user mid-keystroke. That is what
 keeps the pipeline synchronous and sub-millisecond while still honouring "never
 silently guess" — the guess is recorded, surfaced, and reversible.
 
-A resolution is keyed by **signature**, not position:
+A resolution is keyed by **signature**, not position. The signature is the
+ambiguity kind plus the ambiguous text, with three normalisations: whitespace
+collapsed, case folded, and **every standalone variable replaced by `_`** (both
+single letters and Greek letter names). So:
 
 ```
-`${kind}:${sourceText.trim().toLowerCase().replace(/\s+/g, ' ')}`
+sin x squared      →  function-postfix:sin _ squared
+sin theta squared  →  function-postfix:sin _ squared
+a / b c            →  division-juxtaposition:_ / _ _
 ```
 
 Offsets shift on every edit, so an offset-keyed choice would be forgotten as
-soon as the user typed anything before it. A signature survives edits and
-generalises — choosing `sin(x²)` once also settles `sin y squared`.
+soon as the user typed anything before it. Normalising variables matters just as
+much: the user's preference is about how `fn <var> squared` reads, not about `x`
+specifically, and asking again for every variable they ever write would be a
+worse experience than guessing. One decision covers the pattern.
+
+Different constructs stay distinct — `sin x squared` and `cos x squared` do not
+share a signature.
 
 Previews are produced by re-running the whole compiler with one signature
 pinned (`compileWithChoice`). A compile is ~8 µs, so rendering a live preview

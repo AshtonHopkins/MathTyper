@@ -43,12 +43,14 @@ describe('incremental document compilation', () => {
     const source = 'sin x squared\nsin y squared';
 
     compiler.compile(source, new Map());
-    const after = compiler.compile(source, new Map([['function-postfix:sin x squared', 'outer']]));
+    // Signatures normalise variable names, so this one key covers both lines —
+    // which is exactly why the whole cache has to be dropped rather than the
+    // line the user happened to be looking at.
+    const after = compiler.compile(source, new Map([['function-postfix:sin _ squared', 'outer']]));
 
     expect(after.cacheHits).toBe(0);
     expect(after.latexLines[0]).toBe('\\left(\\sin x\\right)^2');
-    // The second line has its own signature and keeps the default reading.
-    expect(after.latexLines[1]).toBe('\\sin y^2');
+    expect(after.latexLines[1]).toBe('\\left(\\sin y\\right)^2');
   });
 
   /**

@@ -103,9 +103,17 @@ test('offers both readings of an ambiguous expression and records the choice', a
   await choices.nth(1).click();
   await expect(page.locator(LATEX)).toHaveText('\\left(\\sin x\\right)^2');
 
-  // The choice survives a reload, keyed by pattern rather than by position.
+  // The choice survives a reload — and generalises. Retyping rather than
+  // relying on the document autosave keeps this a test of the *resolution*
+  // store, not of debounced persistence (which has its own test below).
   await page.reload();
+  await typeExpression(page, 'sin x squared');
   await expect(page.locator(LATEX)).toHaveText('\\left(\\sin x\\right)^2');
+
+  // Keyed by pattern, not by literal text: a different variable is already
+  // settled, without asking again.
+  await typeExpression(page, 'sin y squared');
+  await expect(page.locator(LATEX)).toHaveText('\\left(\\sin y\\right)^2');
 });
 
 test('highlights recognised vocabulary from the parser token stream', async ({ page }) => {
