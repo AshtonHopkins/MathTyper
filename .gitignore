@@ -22,3 +22,10 @@ Thumbs.db
 
 # Benchmark output is regenerated; the committed report lives in docs/PERFORMANCE.md
 bench/results/*.json
+
+# Python side of the model pipeline. `venv` writes its own `.gitignore`, but
+# `virtualenv` and conda do not, so belt and braces.
+.venv/
+venv/
+__pycache__/
+*.pyc

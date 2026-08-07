@@ -1,4 +1,6 @@
 import { scan } from '../core/tokenizer/scanner.ts';
+import { normalize } from '../core/normalizer/normalize.ts';
+import { shatteredWords } from '../core/validator/lexical.ts';
 import {
   FILLER_WORDS,
   FUNCTIONS,
@@ -34,18 +36,41 @@ const DIFFERENTIAL = /^d[a-z]$/;
 /**
  * Words that look like vocabulary the author expected to work.
  *
- * A word being absent from the lexicon is *not* enough to flag it: `xy` and
- * `abc` are absent too, and they are products of variables — correct
- * mathematics that happens to use letters the dictionary does not list.
+ * Two independent signals, because neither alone is enough.
  *
- * The discriminating signal is proximity, not length. `intergal` is one edit
- * from `integral`; `abc` is nowhere near anything. Gating on a near-miss is
- * what keeps the suggestion panel from firing on ordinary algebra, which would
- * teach users to ignore it.
+ * **Proximity.** A word being absent from the lexicon does not make it a
+ * mistake: `xy` and `abc` are absent too, and they are products of variables —
+ * correct mathematics that happens to use letters the dictionary does not list.
+ * `intergal` is one edit from `integral`; `abc` is nowhere near anything. Gating
+ * on a near-miss is what keeps the panel from firing on ordinary algebra.
+ *
+ * **Shattering.** Proximity alone misses two whole classes, both measured. A
+ * word far from any entry — `antiderivative`, `reciprocal` — is never flagged,
+ * because nothing is within edit range. Worse, 91 words in the lexicon exist
+ * only inside a multi-word phrase (`square` in `square root of`, `power` in `to
+ * the power of`), so standing alone they look *known* to any dictionary check
+ * while the normalizer quietly splits them into single letters.
+ *
+ * Both show up structurally: the word was read as a product of one-letter
+ * variables. That is what `shatteredWords` detects, and adding it took the
+ * repair gate's recall on misread input from 31% to 75%, with no new false
+ * positives on the golden corpus or on correct input.
+ *
+ * What it still misses, measured rather than assumed: runs shorter than the
+ * confidence threshold (`x sq`, and phonetic spellings like `eks`/`why` that no
+ * lexicon knows), and half-remembered LaTeX typed as input (`\int_0^1 x^2 dx`),
+ * which needs its own detector because nothing about it shatters.
  */
 export function unknownVocabulary(source: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
+
+  const add = (text: string): void => {
+    const lower = text.toLowerCase();
+    if (seen.has(lower)) return;
+    seen.add(lower);
+    out.push(text);
+  };
 
   for (const token of scan(source)) {
     if (token.kind !== 'word') continue;
@@ -53,11 +78,18 @@ export function unknownVocabulary(source: string): string[] {
     if (lower.length < 3) continue;
     if (KNOWN_WORDS.has(lower) || DIFFERENTIAL.test(lower)) continue;
     if (lower.startsWith('var') && GREEK_LOWER.has(lower.slice(3))) continue;
-    if (seen.has(lower)) continue;
     if (!looksLikeTypo(lower)) continue;
-    seen.add(lower);
-    out.push(token.text);
+    add(token.text);
   }
+
+  // Structural pass. Catches what proximity cannot: words too far from the
+  // lexicon to match, and phrase-internal words used outside their phrase.
+  for (const word of shatteredWords(normalize(scan(source)))) {
+    if (!word.confident) continue;
+    if (DIFFERENTIAL.test(word.text.toLowerCase())) continue;
+    add(word.text);
+  }
+
   return out;
 }
 

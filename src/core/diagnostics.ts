@@ -28,6 +28,7 @@ export type DiagnosticCode =
   | 'empty-matrix'
   | 'unknown-word'
   | 'unknown-function'
+  | 'shattered-word'
   | 'division-by-zero'
   | 'ambiguous'
   | 'deprecated-phrasing';

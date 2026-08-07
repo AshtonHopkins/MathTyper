@@ -22,7 +22,19 @@ const CORE_FORBIDDEN_PACKAGES = [
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'playwright-report/**', 'test-results/**'],
+    // `.venv/**` matters more than it looks: a Python virtualenv in the project
+    // root ships vendored JavaScript (pip, torch), and linting it produced 134
+    // errors in third-party code — enough to bury a real one. The venv carries
+    // its own `.gitignore`, so git never saw it and only ESLint noticed.
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'coverage/**',
+      'playwright-report/**',
+      'test-results/**',
+      '.venv/**',
+      '**/site-packages/**',
+    ],
   },
 
   js.configs.recommended,
@@ -88,7 +100,7 @@ export default tseslint.config(
 
   // Config files and tooling run in Node.
   {
-    files: ['*.config.{js,ts}', 'tools/**/*.mjs', 'bench/**/*.ts'],
+    files: ['*.config.{js,ts}', 'tools/**/*.{mjs,ts}', 'bench/**/*.ts'],
     languageOptions: { globals: globals.node },
     rules: { 'no-console': 'off' },
   },

@@ -5,6 +5,7 @@ import { sortDiagnostics } from '../diagnostics.ts';
 import type { AmbiguityRecord, ResolutionMap } from '../ambiguity/types.ts';
 import { parse } from '../parser/parser.ts';
 import { validate } from '../validator/validate.ts';
+import { checkVocabulary } from '../validator/lexical.ts';
 import { toLatex } from '../latex/emit.ts';
 import type { Token } from '../tokenizer/tokens.ts';
 
@@ -39,13 +40,18 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     ...(options.resolutions ? { resolutions: options.resolutions } : {}),
   });
   const semanticDiagnostics = validate(ast);
+  const lexicalDiagnostics = checkVocabulary(tokens);
   const latex = toLatex(ast);
 
   return {
     source,
     ast,
     latex,
-    diagnostics: sortDiagnostics([...parseDiagnostics, ...semanticDiagnostics]),
+    diagnostics: sortDiagnostics([
+      ...parseDiagnostics,
+      ...semanticDiagnostics,
+      ...lexicalDiagnostics,
+    ]),
     ambiguities,
     tokens,
     partial: isPartial(ast),
