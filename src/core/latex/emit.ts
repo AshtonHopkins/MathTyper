@@ -12,7 +12,7 @@ import type {
   RelationOp,
 } from '../ast/nodes.ts';
 import { assertNever } from '../ast/visitor.ts';
-import { GREEK_NO_UPPERCASE, OPERATOR_NAME_FUNCTIONS, LIMIT_STYLE_FUNCTIONS } from '../grammar/lexicon.ts';
+import { GREEK_NO_UPPERCASE, KATEX_BUILTIN_FUNCTIONS, LIMIT_STYLE_FUNCTIONS } from '../grammar/lexicon.ts';
 
 /**
  * AST → LaTeX.
@@ -199,6 +199,30 @@ function script(latex: string): string {
 /** True when `latex` would collide with a preceding LaTeX command name. */
 const startsWithLetter = (latex: string): boolean => /^[a-zA-Z]/.test(latex);
 
+/**
+ * Emits the base of a super- or subscript, bracing it when it already carries
+ * one.
+ *
+ * `A^{\mathsf{T}}^{\mathsf{T}}` is a hard KaTeX error ("double superscript"),
+ * and it is reachable from perfectly ordinary input — "A transpose transpose".
+ * Wrapping the base makes it `{A^{\mathsf{T}}}^{\mathsf{T}}`, which is valid and
+ * renders as intended. Found by the fuzzer, not by review.
+ */
+function scriptBase(node: Node): string {
+  // Every node kind that can emit a trailing `^` or `_`. Big operators also
+  // carry bounds, but their looser precedence already forces parentheses here,
+  // which serves the same purpose.
+  const carriesScript =
+    node.kind === 'Power' ||
+    node.kind === 'Subscript' ||
+    node.kind === 'Prime' ||
+    (node.kind === 'Accent' && node.style === 'transpose') ||
+    (node.kind === 'Call' && (node.exponent !== undefined || node.subscript !== undefined)) ||
+    (node.kind === 'Delimited' && node.subscript !== undefined);
+  const latex = emit(node, PREC.POSTFIX);
+  return carriesScript ? `{${latex}}` : latex;
+}
+
 function render(node: Node): string {
   switch (node.kind) {
     // --- atoms -------------------------------------------------------------
@@ -251,7 +275,7 @@ function render(node: Node): string {
       return `\\frac{${emit(node.numerator, 0)}}{${emit(node.denominator, 0)}}`;
 
     case 'Power':
-      return `${emit(node.base, PREC.POSTFIX)}^${script(emit(node.exponent, 0))}`;
+      return `${scriptBase(node.base)}^${script(emit(node.exponent, 0))}`;
 
     case 'Root':
       return node.index === undefined
@@ -259,13 +283,15 @@ function render(node: Node): string {
         : `\\sqrt[${emit(node.index, 0)}]{${emit(node.radicand, 0)}}`;
 
     case 'Subscript':
-      return `${emit(node.base, PREC.POSTFIX)}_${script(emit(node.subscript, 0))}`;
+      return `${scriptBase(node.base)}_${script(emit(node.subscript, 0))}`;
 
     case 'Factorial':
       return `${emit(node.operand, PREC.POSTFIX)}!`;
 
+    // A prime *is* a superscript, so `X^{\mathsf{T}}'` is a double-superscript
+    // error just like `X^a^b`. It routes through scriptBase for the same reason.
     case 'Prime':
-      return `${emit(node.operand, PREC.POSTFIX)}${"'".repeat(Math.max(1, node.count))}`;
+      return `${scriptBase(node.operand)}${"'".repeat(Math.max(1, node.count))}`;
 
     case 'Accent': {
       const inner = emit(node.operand, 0);
@@ -276,7 +302,7 @@ function render(node: Node): string {
         case 'tilde': return `\\tilde{${inner}}`;
         case 'dot': return `\\dot{${inner}}`;
         case 'ddot': return `\\ddot{${inner}}`;
-        case 'transpose': return `${emit(node.operand, PREC.POSTFIX)}^{\\mathsf{T}}`;
+        case 'transpose': return `${scriptBase(node.operand)}^{\\mathsf{T}}`;
         case 'conjugate': return `\\overline{${inner}}`;
       }
       return inner;
@@ -284,9 +310,11 @@ function render(node: Node): string {
 
     // --- functions ---------------------------------------------------------
     case 'Call': {
-      const head = OPERATOR_NAME_FUNCTIONS.has(node.name)
-        ? `\\operatorname{${node.name}}`
-        : `\\${node.name}`;
+      // Allow-list, not deny-list: an unrecognised name becomes verbose but
+      // valid rather than an undefined control sequence. See the lexicon.
+      const head = KATEX_BUILTIN_FUNCTIONS.has(node.name)
+        ? `\\${node.name}`
+        : `\\operatorname{${node.name}}`;
       const sub = node.subscript ? `_${script(emit(node.subscript, 0))}` : '';
       const sup = node.exponent ? `^${script(emit(node.exponent, 0))}` : '';
       const limits = LIMIT_STYLE_FUNCTIONS.has(node.name) && node.subscript ? '\\limits' : '';
@@ -295,7 +323,9 @@ function render(node: Node): string {
         const args = node.args.map((a) => emit(a, 0)).join(', ');
         return `${head}${limits}${sub}${sup}\\left(${args}\\right)`;
       }
-      const args = node.args.map((a) => emit(a, PREC.POWER)).join(', ');
+      // Emitted at the same level the parser reads back, so `\sin 2 x` stays
+      // `\sin 2 x` rather than gaining parentheses it did not have.
+      const args = node.args.map((a) => emit(a, PREC.MULTIPLICATIVE)).join(', ');
       // A space keeps `\sin x` from lexing as `\sinx`, and `\log_2 n` from
       // running the argument into the subscript.
       const gap = args.length > 0 ? ' ' : '';
@@ -331,7 +361,10 @@ function render(node: Node): string {
       // `\frac{df}{dx}` when the target is a bare symbol, otherwise the
       // operator form `\frac{d}{dx}(...)`, which stays correct for any body.
       if (isAtomic(node.expr)) {
-        return `\\frac{${d}${order} ${emit(node.expr, PREC.POSTFIX)}}{${denominator}}`;
+        // `df` sets solid, but `d^2 f` needs the gap so the superscript is
+        // visibly attached to the `d` rather than to the function.
+        const gap = node.partial || order !== '' ? ' ' : '';
+        return `\\frac{${d}${order}${gap}${emit(node.expr, PREC.POSTFIX)}}{${denominator}}`;
       }
       return `\\frac{${d}${order}}{${denominator}}\\left(${emit(node.expr, 0)}\\right)`;
     }
@@ -421,7 +454,7 @@ function render(node: Node): string {
       return node.partial ? `${emit(node.partial, 0)}${INCOMPLETE_LATEX}` : INCOMPLETE_LATEX;
 
     case 'Error':
-      return `\\textcolor{#c0392b}{\\text{${escapeText(node.raw)}}}`;
+      return `\\textcolor{#c0392b}{\\text{${escapeText(toRenderableAscii(node.raw))}}}`;
 
     default:
       return assertNever(node);
@@ -473,7 +506,41 @@ const isAtomic = (node: Node): boolean =>
   (node.kind === 'Call' && node.parenthesised) ||
   node.kind === 'Subscript';
 
-/** Escapes the characters that are special inside `\text{...}`. */
+/**
+ * Escapes text for `\text{...}`.
+ *
+ * Backslash, caret and tilde cannot simply be prefixed: `\^` is the circumflex
+ * *accent* and demands an argument, `\~` likewise, and `\\` is a line break.
+ * Each needs its own command. Getting this wrong turns an error message about
+ * the user's input into a KaTeX crash — which is exactly when the preview most
+ * needs to keep working.
+ */
+const TEXT_ESCAPES: Readonly<Record<string, string>> = {
+  '\\': '\\textbackslash{}',
+  '^': '\\textasciicircum{}',
+  '~': '\\textasciitilde{}',
+  '{': '\\{',
+  '}': '\\}',
+  $: '\\$',
+  '&': '\\&',
+  '#': '\\#',
+  _: '\\_',
+  '%': '\\%',
+};
+
 function escapeText(content: string): string {
-  return content.replace(/([\\{}$&#^_~%])/g, '\\$1');
+  return content.replace(/[\\^~{}$&#_%]/g, (c) => TEXT_ESCAPES[c] ?? c);
+}
+
+/**
+ * Reduces echoed text to characters KaTeX can typeset in text mode.
+ *
+ * Rejected input is echoed back so the user can see which words were not
+ * understood, but the source may hold any code point at all. KaTeX has no glyph
+ * for most of them and warns on each one. The editor still shows the exact text
+ * under a diagnostic squiggle, so the preview only needs a legible marker.
+ */
+function toRenderableAscii(raw: string): string {
+  const cleaned = raw.replace(/[^\x20-\x7E]/g, '?').trim();
+  return cleaned.length > 0 ? cleaned : '?';
 }

@@ -154,7 +154,10 @@ export function scan(source: string): RawToken[] {
       i++;
       while (i < source.length && isLetter(source[i] as string)) i++;
       const text = source.slice(start, i);
-      push('latex', text, start, text);
+      // A lone backslash is not a command. Passing it through as raw LaTeX
+      // would emit invalid output and break the preview, so it becomes an
+      // ordinary unknown symbol and takes the normal error path.
+      push(text.length > 1 ? 'latex' : 'symbol', text, start, text);
       continue;
     }
 

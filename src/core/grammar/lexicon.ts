@@ -377,11 +377,23 @@ export const FUNCTIONS: ReadonlySet<string> = new Set([
   'curl', 'div', 'grad',
 ]);
 
-/** Function names LaTeX has no `\operatorname`-free spelling for. */
-export const OPERATOR_NAME_FUNCTIONS: ReadonlySet<string> = new Set([
-  'trace', 'rank', 'span', 'proj', 'adj', 'sign', 'curl', 'grad', 'erf',
-  'argmin', 'argmax', 'lg', 'asin', 'acos', 'atan',
-  'arcsec', 'arccsc', 'arccot', 'sech', 'csch', 'arsinh', 'arcosh', 'artanh',
+/**
+ * Function names that LaTeX/KaTeX provides as built-in commands.
+ *
+ * The emitter uses this as an allow-list: a name in here becomes `\sin`, and
+ * **everything else** becomes `\operatorname{...}`. The inversion matters. The
+ * obvious alternative — listing the names that need `\operatorname` — fails
+ * open: adding `im` to FUNCTIONS silently emits `\im`, which is not a command,
+ * and KaTeX rejects the whole expression. The fuzzer found exactly that.
+ *
+ * With an allow-list, an unlisted name degrades to valid-if-verbose output
+ * instead of breaking the render.
+ */
+export const KATEX_BUILTIN_FUNCTIONS: ReadonlySet<string> = new Set([
+  'arcsin', 'arccos', 'arctan', 'arg', 'cos', 'cosh', 'cot', 'coth', 'csc',
+  'deg', 'det', 'dim', 'exp', 'gcd', 'hom', 'inf', 'ker', 'lg', 'lim',
+  'liminf', 'limsup', 'ln', 'log', 'max', 'min', 'sec', 'sin', 'sinh',
+  'sup', 'tan', 'tanh',
 ]);
 
 /** Functions conventionally typeset with limits above and below (`\max_{x}`). */

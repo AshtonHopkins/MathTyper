@@ -2,13 +2,8 @@ import type {
   AccentStyle,
   BigOpKind,
   ConstantName,
-  DelimiterStyle,
   IntegralKind,
-  MatrixDelimiter,
   Node,
-  PiecewiseBranch,
-  ProbabilityKind,
-  QuantifierKind,
   RelationOp,
   LimitDirection,
 } from '../ast/nodes.ts';
@@ -25,6 +20,21 @@ import { LIMIT_STYLE_FUNCTIONS } from '../grammar/lexicon.ts';
 import { scan } from '../tokenizer/scanner.ts';
 import { normalize } from '../normalizer/normalize.ts';
 import { TokenStream } from './stream.ts';
+import type { ParserContext } from './context.ts';
+import {
+  parseAngled,
+  parseBarDelimited,
+  parseBracketed,
+  parseBraced,
+  parseMatrix,
+  parseParenthesised,
+  parsePiecewise,
+  parsePrefixDelimited,
+  parseProbability,
+  parseQuantifier,
+  parseSetOf,
+  parseVector,
+} from './constructs.ts';
 
 export interface ParseResult {
   readonly ast: Node;
@@ -68,8 +78,8 @@ const ACCENT_TOKENS: Partial<Record<TokenType, AccentStyle>> = {
  *   **Spans nest.** A child's span never escapes its parent's, so every
  *   span-driven editor feature can trust the tree.
  */
-class Parser {
-  private readonly stream: TokenStream;
+class Parser implements ParserContext {
+  readonly stream: TokenStream;
   private readonly diagnostics: Diagnostic[] = [];
   private readonly ambiguity: AmbiguityContext;
   /** Depth of enclosing integrals; controls whether `dx` is a differential. */
@@ -90,6 +100,14 @@ class Parser {
    * the body; without this the bound `n` would swallow it and parse as `n(…)`.
    */
   private suppressOf = 0;
+  /**
+   * Depth of enclosing `|…|` / `‖…‖` pairs.
+   *
+   * Bars are their own closing delimiter, so inside one, a `|` must terminate
+   * rather than open a new group. Without this, `|x|` parses as `|x · |…|`,
+   * absorbing the closing bar as the start of a nested absolute value.
+   */
+  private barDepth = 0;
 
   constructor(source: string, tokens: readonly Token[], resolutions: ResolutionMap) {
     this.stream = new TokenStream(tokens);
@@ -141,9 +159,9 @@ class Parser {
   // Precedence chain, loosest binding first
   // -------------------------------------------------------------------------
 
-  private parseExpression(): Node {
+  parseExpression(): Node {
     if (this.stream.checkAny('forall', 'exists', 'existsunique', 'notexists')) {
-      return this.parseQuantifier();
+      return parseQuantifier(this);
     }
     return this.parseIff();
   }
@@ -205,13 +223,13 @@ class Parser {
    * Relations are collected into a flat chain, so `0 < x < 1` is one node with
    * three operands rather than a tree implying `(0 < x) < 1`.
    */
-  private parseRelation(): Node {
+  parseRelation(): Node {
     const first = this.parseAdditive();
     if (RELATION_OPS[this.stream.current.type] === undefined) return first;
     return this.continueRelation(first);
   }
 
-  private continueRelation(first: Node): Node {
+  continueRelation(first: Node): Node {
     const operands: Node[] = [first];
     const ops: RelationOp[] = [];
     const guard = this.guard();
@@ -233,7 +251,7 @@ class Parser {
     };
   }
 
-  private parseAdditive(): Node {
+  parseAdditive(): Node {
     let left = this.parseChoose();
     const guard = this.guard();
     while (this.stream.checkAny('plus', 'minus', 'plusminus', 'minusplus') && guard()) {
@@ -260,7 +278,7 @@ class Parser {
     return left;
   }
 
-  private parseChoose(): Node {
+  parseChoose(): Node {
     const left = this.parseMultiplicative();
     if (this.stream.check('choose')) {
       this.stream.advance();
@@ -364,6 +382,7 @@ class Parser {
     const type = this.stream.current.type;
     if (type === 'minus' || type === 'plus' || type === 'plusminus' || type === 'minusplus') return false;
     if (type === 'differential' && this.integralDepth > 0) return false;
+    if ((type === 'pipe' || type === 'norm') && this.barDepth > 0) return false;
     return EXPRESSION_START.has(type);
   }
 
@@ -591,46 +610,46 @@ class Parser {
         return this.parseDerivative();
 
       case 'matrix':
-        return this.parseMatrix();
+        return parseMatrix(this);
 
       case 'vector':
-        return this.parseVector();
+        return parseVector(this);
 
       case 'piecewise':
-        return this.parsePiecewise();
+        return parsePiecewise(this);
 
       case 'abs':
       case 'norm':
       case 'floor':
       case 'ceil':
-        return this.parsePrefixDelimited();
+        return parsePrefixDelimited(this);
 
       case 'setof':
-        return this.parseSetOf();
+        return parseSetOf(this);
 
       case 'probability':
-        return this.parseProbability();
+        return parseProbability(this);
 
       case 'forall':
       case 'exists':
       case 'existsunique':
       case 'notexists':
-        return this.parseQuantifier();
+        return parseQuantifier(this);
 
       case 'lparen':
-        return this.parseParenthesised();
+        return parseParenthesised(this);
 
       case 'lbracket':
-        return this.parseBracketed();
+        return parseBracketed(this);
 
       case 'lbrace':
-        return this.parseBraced();
+        return parseBraced(this);
 
       case 'langle':
-        return this.parseAngled();
+        return parseAngled(this);
 
       case 'pipe':
-        return this.parseBarDelimited();
+        return parseBarDelimited(this);
 
       // `dx` outside an integral is just `d` times `x`. Emitting the
       // differential token unconditionally keeps the normalizer context-free;
@@ -780,7 +799,7 @@ class Parser {
    * juxtaposed factors (so `sin 2x` is `sin(2x)`), stopping at another function
    * name so `sin x cos y` is a product of two calls rather than nesting.
    */
-  private parseCallArgument(): Node {
+  parseCallArgument(): Node {
     let node = this.parseUnary();
     const guard = this.guard();
     while (this.canStartJuxtaposition() && !this.stream.check('func') && guard()) {
@@ -990,14 +1009,79 @@ class Parser {
     return { ...(lower ? { lower } : {}), ...(upper ? { upper } : {}) };
   }
 
-  /** A bound such as `i = 1`; stops naturally at `to`, which is not an operator. */
+  /**
+   * A bound such as `i = 1` or `n`.
+   *
+   * How far a bound may reach depends on whether an `of` is coming. In
+   * "sum from i=1 to n of i squared" the `of` marks where the bound ends, so
+   * the bound can be a full expression. In "sum from i=1 to n i squared" there
+   * is no such marker, and letting the bound absorb juxtaposition would swallow
+   * the body whole — `^{n i^2}` with nothing left to sum.
+   *
+   * So the parser looks ahead for the `of` and picks the reading accordingly:
+   * wide when the boundary is marked, tight when it is not. Both are
+   * deterministic, and the lookahead is bounded.
+   */
   private parseBoundExpression(): Node {
     this.suppressOf++;
     try {
-      return this.parseRelation();
+      return this.hasUpcomingOf() ? this.parseRelation() : this.parseTightBound();
     } finally {
       this.suppressOf--;
     }
+  }
+
+  /** A bound with no `of` to delimit it: sums and relations, but no juxtaposition. */
+  private parseTightBound(): Node {
+    let node = this.parseTightOperand('a bound');
+    const guard = this.guard();
+
+    while (this.stream.checkAny('plus', 'minus') && guard()) {
+      const opToken = this.stream.advance();
+      const right = this.parseTightOperand('a bound');
+      node = {
+        kind: 'Binary',
+        op: opToken.type === 'plus' ? 'add' : 'sub',
+        left: node,
+        right,
+        span: joinSpan(node.span, right.span),
+      };
+    }
+
+    if (RELATION_OPS[this.stream.current.type] !== undefined) {
+      const operands: Node[] = [node];
+      const ops: RelationOp[] = [];
+      while (guard()) {
+        const op = RELATION_OPS[this.stream.current.type];
+        if (op === undefined) break;
+        this.stream.advance();
+        ops.push(op);
+        operands.push(this.parseTightBound());
+      }
+      const last = operands[operands.length - 1];
+      return { kind: 'Relation', operands, ops, span: joinSpan(node.span, last ? last.span : node.span) };
+    }
+
+    return node;
+  }
+
+  /** Bounded lookahead for the `of` that would delimit a bound. */
+  private hasUpcomingOf(): boolean {
+    for (let k = 0; k < 40; k++) {
+      const type = this.stream.peek(k).type;
+      if (type === 'of') return true;
+      if (
+        type === 'eof' ||
+        type === 'rparen' ||
+        type === 'rbracket' ||
+        type === 'rbrace' ||
+        type === 'semicolon' ||
+        type === 'from'
+      ) {
+        return false;
+      }
+    }
+    return false;
   }
 
   /**
@@ -1170,393 +1254,6 @@ class Parser {
   }
 
   // -------------------------------------------------------------------------
-  // Containers
-  // -------------------------------------------------------------------------
-
-  private parseMatrix(): Node {
-    const token = this.stream.advance();
-    const start = token.span.start;
-    const delimiter: MatrixDelimiter = 'bracket';
-
-    const open = this.stream.match('lbracket', 'lparen', 'lbrace');
-    if (!open) {
-      const span = this.spanFrom(start);
-      this.report('info', 'empty-matrix', 'A matrix needs rows, e.g. matrix [1, 2; 3, 4].', span);
-      return { kind: 'Matrix', rows: [[incomplete('matrix rows', span)]], delimiter, span };
-    }
-    const closing: TokenType = open.type === 'lbracket' ? 'rbracket' : open.type === 'lparen' ? 'rparen' : 'rbrace';
-    const closingText = open.type === 'lbracket' ? ']' : open.type === 'lparen' ? ')' : '}';
-
-    const rows = this.parseMatrixRows(closing);
-    this.expectClosing(closing, closingText);
-
-    const span = this.spanFrom(start);
-    if (rows.length === 0) {
-      this.report('warning', 'empty-matrix', 'This matrix is empty.', span);
-      return { kind: 'Matrix', rows: [[incomplete('matrix rows', span)]], delimiter, span };
-    }
-    return { kind: 'Matrix', rows, delimiter, span };
-  }
-
-  /** Rows separated by `;`, columns by `,`. Nested `[...]` rows also accepted. */
-  private parseMatrixRows(closing: TokenType): Node[][] {
-    const rows: Node[][] = [];
-    let row: Node[] = [];
-    const guard = this.guard();
-
-    // `[[1,2],[3,4]]` — each element is itself a bracketed row.
-    if (this.stream.check('lbracket')) {
-      while (this.stream.check('lbracket') && guard()) {
-        this.stream.advance();
-        const inner: Node[] = [];
-        if (!this.stream.check('rbracket')) {
-          do {
-            inner.push(this.parseExpression());
-          } while (this.stream.match('comma') && guard());
-        }
-        this.expectClosing('rbracket', ']');
-        rows.push(inner);
-        if (!this.stream.match('comma', 'semicolon')) break;
-      }
-      return rows;
-    }
-
-    while (!this.stream.check(closing) && !this.stream.atEnd() && guard()) {
-      const before = this.stream.position;
-      row.push(this.parseExpression());
-      if (this.stream.position === before) break;
-
-      if (this.stream.match('semicolon')) {
-        rows.push(row);
-        row = [];
-        continue;
-      }
-      if (this.stream.match('comma')) continue;
-      break;
-    }
-    if (row.length > 0) rows.push(row);
-    return rows;
-  }
-
-  private parseVector(): Node {
-    const token = this.stream.advance();
-    const start = token.span.start;
-    const orientation = token.value === 'row' ? 'row' : 'column';
-
-    const open = this.stream.match('lbracket', 'lparen');
-    if (!open) {
-      const span = this.spanFrom(start);
-      this.report('info', 'missing-operand', 'A vector needs elements, e.g. vector [1, 2, 3].', span);
-      return { kind: 'Vector', elements: [incomplete('vector elements', span)], orientation, delimiter: 'bracket', span };
-    }
-    const closing: TokenType = open.type === 'lbracket' ? 'rbracket' : 'rparen';
-    const closingText = open.type === 'lbracket' ? ']' : ')';
-
-    const elements: Node[] = [];
-    const guard = this.guard();
-    if (!this.stream.check(closing)) {
-      do {
-        elements.push(this.parseExpression());
-      } while (this.stream.match('comma', 'semicolon') && guard());
-    }
-    this.expectClosing(closing, closingText);
-
-    const span = this.spanFrom(start);
-    return {
-      kind: 'Vector',
-      elements: elements.length > 0 ? elements : [incomplete('vector elements', span)],
-      orientation,
-      delimiter: open.type === 'lbracket' ? 'bracket' : 'paren',
-      span,
-    };
-  }
-
-  /** `piecewise x if x > 0; -x otherwise` */
-  private parsePiecewise(): Node {
-    const token = this.stream.advance();
-    const start = token.span.start;
-    const branches: PiecewiseBranch[] = [];
-    const guard = this.guard();
-
-    this.stream.match('of');
-    this.stream.match('lbrace');
-
-    while (!this.stream.atEnd() && guard()) {
-      if (!EXPRESSION_START.has(this.stream.current.type)) break;
-      const branchStart = this.stream.current.span.start;
-      const value = this.parseAdditive();
-
-      let condition: Node | undefined;
-      if (this.stream.match('if')) {
-        condition = this.parseExpression();
-      } else if (this.stream.match('otherwise')) {
-        condition = undefined;
-      }
-
-      branches.push({
-        value,
-        ...(condition ? { condition } : {}),
-        span: { start: branchStart, end: this.stream.lastEnd },
-      });
-
-      if (!this.stream.match('semicolon', 'comma')) break;
-    }
-
-    this.stream.match('rbrace');
-    const span = this.spanFrom(start);
-
-    if (branches.length === 0) {
-      this.report('info', 'missing-body', 'Add branches, e.g. piecewise x if x > 0; -x otherwise.', span);
-      return { kind: 'Piecewise', branches: [{ value: incomplete('a branch', span), span }], span };
-    }
-    return { kind: 'Piecewise', branches, span };
-  }
-
-  /** `absolute value of x`, `norm of v`, `floor of x`, `ceiling of x` */
-  private parsePrefixDelimited(): Node {
-    const token = this.stream.advance();
-    const start = token.span.start;
-    const style: DelimiterStyle =
-      token.type === 'abs' ? 'abs' : token.type === 'norm' ? 'norm' : token.type === 'floor' ? 'floor' : 'ceil';
-
-    this.stream.match('of');
-
-    // `norm of v` may be written with explicit bars: `norm |v|` or `||v||`.
-    if (this.stream.check('pipe') || this.stream.check('norm')) {
-      const inner = this.parseBarDelimited();
-      return { kind: 'Delimited', style, expr: inner.kind === 'Delimited' ? inner.expr : inner, span: this.spanFrom(start) };
-    }
-
-    const expr = EXPRESSION_START.has(this.stream.current.type)
-      ? this.parseCallArgument()
-      : incomplete('an expression', { start: this.stream.lastEnd, end: this.stream.lastEnd });
-
-    let subscript: Node | undefined;
-    if (style === 'norm' && this.stream.check('subscript')) {
-      this.stream.advance();
-      subscript = this.parseTightOperand('a norm index');
-    }
-
-    const span = this.spanFrom(start);
-    return subscript === undefined
-      ? { kind: 'Delimited', style, expr, span }
-      : { kind: 'Delimited', style, expr, subscript, span };
-  }
-
-  private parseBarDelimited(): Node {
-    const open = this.stream.advance();
-    const start = open.span.start;
-    const style: DelimiterStyle = open.type === 'norm' ? 'norm' : 'abs';
-
-    const expr = EXPRESSION_START.has(this.stream.current.type)
-      ? this.parseExpression()
-      : incomplete('an expression', { start: this.stream.lastEnd, end: this.stream.lastEnd });
-
-    if (!this.stream.match(open.type === 'norm' ? 'norm' : 'pipe')) {
-      this.report('warning', 'unclosed-delimiter', 'This bar is never closed.', open.span);
-    }
-    return { kind: 'Delimited', style, expr, span: this.spanFrom(start) };
-  }
-
-  // -------------------------------------------------------------------------
-  // Sets, quantifiers, probability
-  // -------------------------------------------------------------------------
-
-  /** `set of all x such that x > 0`, or `set {1, 2, 3}` */
-  private parseSetOf(): Node {
-    const token = this.stream.advance();
-    const start = token.span.start;
-
-    if (this.stream.check('lbrace')) {
-      const inner = this.parseBraced();
-      return inner;
-    }
-
-    this.stream.match('of');
-    const first = EXPRESSION_START.has(this.stream.current.type)
-      ? this.parseAdditive()
-      : incomplete('set contents', { start: this.stream.lastEnd, end: this.stream.lastEnd });
-
-    if (this.stream.match('suchthat', 'colon', 'pipe')) {
-      const predicate = this.parseExpression();
-      return { kind: 'SetBuilder', variable: first, predicate, span: this.spanFrom(start) };
-    }
-
-    const elements = [first];
-    const guard = this.guard();
-    while (this.stream.match('comma') && guard()) {
-      elements.push(this.parseAdditive());
-    }
-    return { kind: 'Set', elements, span: this.spanFrom(start) };
-  }
-
-  private parseBraced(): Node {
-    const open = this.stream.advance();
-    const start = open.span.start;
-
-    if (this.stream.match('rbrace')) {
-      return { kind: 'Set', elements: [], span: this.spanFrom(start) };
-    }
-
-    const first = this.parseAdditive();
-
-    // `{ x : x > 0 }` / `{ x | x > 0 }` — set-builder.
-    if (this.stream.match('colon', 'pipe', 'suchthat')) {
-      const predicate = this.parseExpression();
-      this.expectClosing('rbrace', '}');
-      return { kind: 'SetBuilder', variable: first, predicate, span: this.spanFrom(start) };
-    }
-
-    const elements = [first];
-    const guard = this.guard();
-    while (this.stream.match('comma') && guard()) {
-      if (this.stream.check('rbrace')) break;
-      elements.push(this.parseAdditive());
-    }
-    this.expectClosing('rbrace', '}');
-    return { kind: 'Set', elements, span: this.spanFrom(start) };
-  }
-
-  private parseQuantifier(): Node {
-    const token = this.stream.advance();
-    const start = token.span.start;
-    const quantifier: QuantifierKind =
-      token.type === 'forall' ? 'forall'
-      : token.type === 'existsunique' ? 'existsUnique'
-      : token.type === 'notexists' ? 'notexists'
-      : 'exists';
-
-    const variable = this.parseTightOperand('a variable');
-
-    let domain: Node | undefined;
-    if (this.stream.match('in')) {
-      domain = this.parseChoose();
-    }
-
-    let body: Node;
-    if (this.stream.match('comma', 'colon', 'suchthat', 'semicolon')) {
-      body = EXPRESSION_START.has(this.stream.current.type)
-        ? this.parseExpression()
-        : incomplete('a statement', { start: this.stream.lastEnd, end: this.stream.lastEnd });
-    } else if (RELATION_OPS[this.stream.current.type] !== undefined) {
-      // "for all x > 0" — the constraint is the statement.
-      body = this.continueRelation(variable);
-    } else if (EXPRESSION_START.has(this.stream.current.type)) {
-      body = this.parseExpression();
-    } else {
-      body = incomplete('a statement', { start: this.stream.lastEnd, end: this.stream.lastEnd });
-      this.report('info', 'missing-body', 'This quantifier has no statement yet.', body.span);
-    }
-
-    const span = this.spanFrom(start);
-    return quantifier === 'forall' || quantifier === 'exists' || quantifier === 'existsUnique' || quantifier === 'notexists'
-      ? domain === undefined
-        ? { kind: 'Quantifier', quantifier, variable, body, span }
-        : { kind: 'Quantifier', quantifier, variable, domain, body, span }
-      : { kind: 'Quantifier', quantifier, variable, body, span };
-  }
-
-  private parseProbability(): Node {
-    const token = this.stream.advance();
-    const start = token.span.start;
-    const operator = (token.value ?? 'P') as ProbabilityKind;
-
-    this.stream.match('of');
-
-    const event = EXPRESSION_START.has(this.stream.current.type)
-      ? this.parseRelation()
-      : incomplete('an event', { start: this.stream.lastEnd, end: this.stream.lastEnd });
-
-    let given: Node | undefined;
-    if (this.stream.match('given')) {
-      given = EXPRESSION_START.has(this.stream.current.type)
-        ? this.parseRelation()
-        : incomplete('a condition', { start: this.stream.lastEnd, end: this.stream.lastEnd });
-    }
-
-    const span = this.spanFrom(start);
-    return given === undefined
-      ? { kind: 'Probability', operator, event, span }
-      : { kind: 'Probability', operator, event, given, span };
-  }
-
-  // -------------------------------------------------------------------------
-  // Bracketed forms
-  // -------------------------------------------------------------------------
-
-  private parseParenthesised(): Node {
-    const open = this.stream.advance();
-    const start = open.span.start;
-
-    if (this.stream.check('rparen')) {
-      this.stream.advance();
-      const span = this.spanFrom(start);
-      this.report('warning', 'empty-expression', 'These parentheses are empty.', span);
-      return { kind: 'Group', expr: incomplete('an expression', span), span };
-    }
-
-    const first = this.parseExpression();
-    if (this.stream.check('comma')) {
-      const items = [first];
-      const guard = this.guard();
-      while (this.stream.match('comma') && guard()) {
-        items.push(this.parseExpression());
-      }
-      this.expectClosing('rparen', ')');
-      return { kind: 'List', items, span: this.spanFrom(start) };
-    }
-
-    this.expectClosing('rparen', ')');
-    return { kind: 'Group', expr: first, span: this.spanFrom(start) };
-  }
-
-  /** `[1, 2, 3]` is a vector; `[1, 2; 3, 4]` is a matrix; `[x]` is a group. */
-  private parseBracketed(): Node {
-    const open = this.stream.advance();
-    const start = open.span.start;
-
-    if (this.stream.match('rbracket')) {
-      const span = this.spanFrom(start);
-      return { kind: 'Vector', elements: [], orientation: 'column', delimiter: 'bracket', span };
-    }
-
-    const rows = this.parseMatrixRows('rbracket');
-    this.expectClosing('rbracket', ']');
-    const span = this.spanFrom(start);
-
-    if (rows.length > 1) {
-      return { kind: 'Matrix', rows, delimiter: 'bracket', span };
-    }
-    const only = rows[0] ?? [];
-    if (only.length === 1) {
-      const single = only[0];
-      if (single) return { kind: 'Delimited', style: 'bracket', expr: single, span };
-    }
-    return { kind: 'Vector', elements: only, orientation: 'row', delimiter: 'bracket', span };
-  }
-
-  private parseAngled(): Node {
-    const open = this.stream.advance();
-    const start = open.span.start;
-    const items: Node[] = [];
-    const guard = this.guard();
-
-    if (!this.stream.check('rangle')) {
-      do {
-        items.push(this.parseExpression());
-      } while (this.stream.match('comma') && guard());
-    }
-    this.stream.match('rangle');
-
-    const span = this.spanFrom(start);
-    const expr: Node =
-      items.length === 1 && items[0]
-        ? items[0]
-        : { kind: 'List', items, span };
-    return { kind: 'Delimited', style: 'angle', expr, span };
-  }
-
-  // -------------------------------------------------------------------------
   // Shared helpers
   // -------------------------------------------------------------------------
 
@@ -1565,7 +1262,7 @@ class Parser {
    * juxtaposition. Used wherever a slot takes exactly one thing — subscripts,
    * bounds, differentials — so `x sub i plus 1` is `x_i + 1`, not `x_{i+1}`.
    */
-  private parseTightOperand(what: string): Node {
+  parseTightOperand(what: string): Node {
     if (!EXPRESSION_START.has(this.stream.current.type)) {
       const hole = incomplete(what, { start: this.stream.lastEnd, end: this.stream.lastEnd });
       this.report('info', 'missing-operand', `Expected ${what}.`, hole.span);
@@ -1591,7 +1288,16 @@ class Parser {
     }
   }
 
-  private expectClosing(type: TokenType, text: string): void {
+  /** See `barDepth`: a `|` inside a bar pair closes it rather than opening one. */
+  enterBar(): void {
+    this.barDepth++;
+  }
+
+  exitBar(): void {
+    this.barDepth--;
+  }
+
+  expectClosing(type: TokenType, text: string): void {
     if (this.stream.match(type)) return;
     const span = { start: this.stream.lastEnd, end: this.stream.lastEnd };
     this.report('warning', 'unclosed-delimiter', `Missing "${text}".`, span, {
@@ -1601,11 +1307,11 @@ class Parser {
     });
   }
 
-  private spanFrom(start: number): Span {
+  spanFrom(start: number): Span {
     return { start, end: Math.max(start, this.stream.lastEnd) };
   }
 
-  private report(
+  report(
     severity: Diagnostic['severity'],
     code: Diagnostic['code'],
     message: string,
@@ -1624,7 +1330,7 @@ class Parser {
    * would otherwise hang the editor. Failing closed keeps a parser bug a
    * rendering glitch instead of a frozen tab.
    */
-  private guard(): () => boolean {
+  guard(): () => boolean {
     let iterations = 0;
     const limit = 10_000;
     return () => {
