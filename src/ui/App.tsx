@@ -10,6 +10,8 @@ import { Interpretations } from './components/Interpretations.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { Toolbar } from './components/Toolbar.tsx';
 import { HistoryPanel } from './components/HistoryPanel.tsx';
+import { Suggestions } from './components/Suggestions.tsx';
+import { useSuggestions } from './useSuggestions.ts';
 import {
   loadDocument,
   loadHistory,
@@ -109,6 +111,10 @@ export function App(): React.JSX.Element {
     [result.ambiguities],
   );
 
+  // Repair suggestions run only when the compiler actually failed, debounced
+  // and abortable — never on the typing path. See useSuggestions.
+  const repair = useSuggestions(source, result.diagnostics);
+
   const nodeCount = useMemo(
     () => result.lines.reduce((total, line) => total + countNodes(line.result.ast), 0),
     [result.lines],
@@ -155,6 +161,11 @@ export function App(): React.JSX.Element {
               onResolve={resolve}
             />
             <IssueList diagnostics={visibleIssues} source={source} />
+            <Suggestions
+              suggestions={repair.suggestions}
+              pending={repair.pending}
+              onApply={replaceDocument}
+            />
 
             <h2 className="mt-label">Try</h2>
             <div className="mt-examples">

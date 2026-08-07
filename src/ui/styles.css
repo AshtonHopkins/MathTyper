@@ -785,3 +785,64 @@ body {
   color: var(--mt-text);
   border-left-color: var(--mt-blue);
 }
+
+/* ========================================================================= */
+/* Repair suggestions                                                        */
+/* ========================================================================= */
+
+/*
+ * Suggestions are rewritten *input*, never output — accepting one replaces the
+ * text and it recompiles like anything typed by hand. The origin badge is not
+ * decoration: "offline" means a nearest-match the user can verify by reading,
+ * "Claude" means a model proposed it. Those warrant different levels of trust,
+ * so the interface says which is which.
+ */
+.mt-suggestion {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.125rem 0.5rem;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: var(--mt-text-muted);
+  background: transparent;
+  border: 1px solid var(--mt-rule);
+  border-left: 2px solid var(--mt-green);
+  border-radius: var(--mt-radius);
+  padding: 0.4rem 0.6rem;
+  cursor: pointer;
+  transition: color 120ms, border-color 120ms;
+}
+
+.mt-suggestion:hover {
+  color: var(--mt-text);
+  border-color: var(--mt-rule-strong);
+  border-left-color: var(--mt-green);
+}
+
+.mt-suggestion-label {
+  font-size: 0.75rem;
+  color: var(--mt-text);
+}
+
+.mt-suggestion-text {
+  grid-column: 1;
+  font-family: var(--mt-mono);
+  font-size: 0.6875rem;
+  color: var(--mt-text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mt-suggestion-origin {
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-family: var(--mt-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+  color: var(--mt-text-faint);
+  border: 1px solid var(--mt-rule);
+  border-radius: 999px;
+  padding: 0.05rem 0.4rem;
+}
