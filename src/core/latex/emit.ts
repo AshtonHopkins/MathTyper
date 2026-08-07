@@ -223,6 +223,19 @@ function scriptBase(node: Node): string {
   return carriesScript ? `{${latex}}` : latex;
 }
 
+/**
+ * Emits into a `{...}` context, dropping parentheses the braces already supply.
+ *
+ * A user who writes "square root of (b squared minus 4ac)" typed the brackets
+ * to group, not to see them. Inside `\sqrt{}`, `\frac{}{}` or a script, the
+ * brace already does that job, so keeping the parentheses would typeset noise
+ * the author did not intend. Everywhere else the grouping is preserved exactly
+ * as written.
+ */
+function braced(node: Node): string {
+  return node.kind === 'Group' ? emit(node.expr, 0) : emit(node, 0);
+}
+
 function render(node: Node): string {
   switch (node.kind) {
     // --- atoms -------------------------------------------------------------
@@ -272,18 +285,18 @@ function render(node: Node): string {
     }
 
     case 'Frac':
-      return `\\frac{${emit(node.numerator, 0)}}{${emit(node.denominator, 0)}}`;
+      return `\\frac{${braced(node.numerator)}}{${braced(node.denominator)}}`;
 
     case 'Power':
-      return `${scriptBase(node.base)}^${script(emit(node.exponent, 0))}`;
+      return `${scriptBase(node.base)}^${script(braced(node.exponent))}`;
 
     case 'Root':
       return node.index === undefined
-        ? `\\sqrt{${emit(node.radicand, 0)}}`
-        : `\\sqrt[${emit(node.index, 0)}]{${emit(node.radicand, 0)}}`;
+        ? `\\sqrt{${braced(node.radicand)}}`
+        : `\\sqrt[${braced(node.index)}]{${braced(node.radicand)}}`;
 
     case 'Subscript':
-      return `${scriptBase(node.base)}_${script(emit(node.subscript, 0))}`;
+      return `${scriptBase(node.base)}_${script(braced(node.subscript))}`;
 
     case 'Factorial':
       return `${emit(node.operand, PREC.POSTFIX)}!`;
@@ -463,8 +476,16 @@ function render(node: Node): string {
 
 function renderBinary(op: BinaryOp, left: Node, right: Node): string {
   switch (op) {
-    case 'add':
+    case 'add': {
+      // The parser models `a ± b` as `a + (±b)` so that the sign travels with
+      // its operand. Emitting that literally would print `a + \pm b`, which is
+      // not how anyone writes it — the sign *is* the operator here.
+      if (right.kind === 'Unary' && (right.op === 'plusminus' || right.op === 'minusplus')) {
+        const symbol = right.op === 'plusminus' ? '\\pm' : '\\mp';
+        return `${emit(left, PREC.ADDITIVE)} ${symbol} ${emit(right.operand, PREC.MULTIPLICATIVE)}`;
+      }
       return `${emit(left, PREC.ADDITIVE)} + ${emit(right, PREC.ADDITIVE)}`;
+    }
     case 'sub':
       return `${emit(left, PREC.ADDITIVE)} - ${emit(right, PREC.MULTIPLICATIVE)}`;
     case 'mul':

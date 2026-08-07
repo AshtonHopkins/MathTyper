@@ -1,0 +1,728 @@
+/*
+ * MathTyper visual system.
+ *
+ * The product translates one world into another: you write in the machine's
+ * language, you get back a typeset document. The interface shows both at once.
+ * The left side is a terminal — dark, monospace, dense. The right side is a
+ * proof sheet: warm paper that keeps its paper identity in *both* themes, like
+ * a printed page lying on a desk.
+ *
+ * That sheet is the one deliberate risk here. Mathematical notation was cut for
+ * black ink on white paper, and a page that stays a page no matter the theme
+ * makes "this is your document, the app is only around it" something you can
+ * see rather than something we claim.
+ *
+ * Type comes from the subject: KaTeX ships Computer Modern, the face Knuth cut
+ * for TeX, so the interface is set in the same type as the mathematics it
+ * renders. It costs nothing extra — the font files are already loaded — and no
+ * other product could plausibly use it.
+ *
+ * The palette is drawn from proofreading rather than from dark-mode fashion:
+ * ink and paper, an oxidised blue for structure, proof red for errors, and
+ * marginalia ochre for the places where the text admits two readings.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Type */
+  --mt-display: 'KaTeX_Main', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --mt-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mt-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+  --mt-editor-size: 0.9375rem;
+
+  /* The proof sheet is theme-independent by design. */
+  --mt-paper: #f7f3ea;
+  --mt-paper-ink: #1a1714;
+  --mt-paper-edge: #ded6c4;
+  --mt-paper-rule: #e4dccb;
+
+  --mt-radius: 3px;
+  --mt-rail: 0.875rem;
+  /* Reading measure for the output column: the sheet, its label and the LaTeX
+     block all align to this, so the right-hand pane reads as one document. */
+  --mt-measure: 46rem;
+}
+
+/* --- Dark: the default. Ink-blue workspace, paper floating on it. --------- */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --mt-bg: #101318;
+  --mt-surface: #161a21;
+  --mt-surface-raised: #1c212a;
+  --mt-rule: #262c37;
+  --mt-rule-strong: #333b49;
+
+  --mt-text: #dfe4ec;
+  --mt-text-muted: #97a1b2;
+  --mt-text-faint: #5f6a7c;
+
+  --mt-blue: #6f9fe0;
+  --mt-blue-dim: #33475f;
+  --mt-red: #e5766a;
+  --mt-ochre: #d5a253;
+  --mt-green: #7fb894;
+  --mt-on-accent: #0d1117;
+
+  --mt-active-line: #ffffff06;
+  --mt-selection: #33475f88;
+  --mt-shadow-sheet: 0 1px 2px #0006, 0 12px 32px -8px #0009;
+  --mt-shadow-pop: 0 8px 24px -6px #000a;
+}
+
+/* --- Light: cool paper-adjacent workspace, same sheet. ------------------- */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --mt-bg: #e9eaed;
+  --mt-surface: #f6f7f9;
+  --mt-surface-raised: #ffffff;
+  --mt-rule: #d8dbe1;
+  --mt-rule-strong: #bcc1ca;
+
+  --mt-text: #1d2128;
+  --mt-text-muted: #5a6371;
+  --mt-text-faint: #8a93a1;
+
+  --mt-blue: #2c5c99;
+  --mt-blue-dim: #cbd9ec;
+  --mt-red: #b23a2f;
+  --mt-ochre: #8a5f11;
+  --mt-green: #2f6b48;
+  --mt-on-accent: #ffffff;
+
+  --mt-active-line: #0000000a;
+  --mt-selection: #2c5c9930;
+  --mt-shadow-sheet: 0 1px 2px #0000001a, 0 10px 28px -10px #0000002e;
+  --mt-shadow-pop: 0 8px 24px -8px #00000033;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--mt-bg);
+  color: var(--mt-text);
+  font-family: var(--mt-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--mt-blue);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ========================================================================= */
+/* Shell                                                                     */
+/* ========================================================================= */
+
+.mt-app {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  overflow: hidden;
+}
+
+.mt-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 var(--mt-rail);
+  height: 42px;
+  border-bottom: 1px solid var(--mt-rule);
+  background: var(--mt-surface);
+}
+
+.mt-wordmark {
+  font-family: var(--mt-display);
+  font-size: 1.0625rem;
+  letter-spacing: 0.01em;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.mt-wordmark em {
+  font-style: italic;
+  color: var(--mt-blue);
+}
+
+.mt-tagline {
+  color: var(--mt-text-faint);
+  font-size: 0.75rem;
+  border-left: 1px solid var(--mt-rule);
+  padding-left: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mt-titlebar-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+/* --- Buttons ------------------------------------------------------------- */
+
+.mt-btn {
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--mt-text-muted);
+  background: transparent;
+  border: 1px solid var(--mt-rule);
+  border-radius: var(--mt-radius);
+  padding: 0.3rem 0.625rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms, border-color 120ms, background-color 120ms;
+}
+
+.mt-btn:hover {
+  color: var(--mt-text);
+  border-color: var(--mt-rule-strong);
+  background: var(--mt-surface-raised);
+}
+
+.mt-btn[data-active='true'] {
+  color: var(--mt-blue);
+  border-color: var(--mt-blue-dim);
+}
+
+.mt-btn--ghost {
+  border-color: transparent;
+}
+
+/* ========================================================================= */
+/* Main split                                                                */
+/* ========================================================================= */
+
+.mt-main {
+  display: grid;
+  grid-template-columns: minmax(300px, 4.5fr) minmax(0, 6fr);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mt-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mt-pane--source {
+  border-right: 1px solid var(--mt-rule);
+  background: var(--mt-surface);
+}
+
+/*
+ * The output pane is a viewer, not an editor, so its content sits centred in
+ * whatever height is available rather than clinging to the top of a mostly
+ * empty column. `margin-block: auto` on the inner wrapper is the idiom that
+ * centres while there is room but still scrolls from the top once the content
+ * outgrows the pane — `justify-content: center` would clip the first line.
+ */
+.mt-pane--output {
+  background: var(--mt-bg);
+  overflow-y: auto;
+}
+
+.mt-output-inner {
+  margin-block: auto;
+  width: 100%;
+}
+
+/*
+ * Section labels are set in small caps in the display face — a printer's
+ * convention, and the one place the Computer Modern shows up in the chrome.
+ */
+.mt-label {
+  font-family: var(--mt-display);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mt-text-faint);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem var(--mt-rail) 0.5rem;
+  margin: 0;
+}
+
+.mt-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--mt-rule);
+}
+
+.mt-pane--output .mt-label {
+  max-width: calc(var(--mt-measure) + 2 * var(--mt-rail));
+  margin-inline: auto;
+}
+
+.mt-label-count {
+  font-family: var(--mt-mono);
+  letter-spacing: 0;
+  font-size: 0.6875rem;
+  color: var(--mt-text-faint);
+}
+
+/* --- Editor -------------------------------------------------------------- */
+
+/*
+ * The editor grows with the document instead of claiming the whole column.
+ * Mathematical documents are short — usually one line — and an editor that
+ * fills the viewport pushes the panels that matter (interpretations, issues)
+ * to the far bottom with a void between. Sizing to content keeps the whole
+ * left column readable as one group, and the max-height keeps a long document
+ * from crowding the panels out.
+ */
+.mt-editor-wrap {
+  flex: 0 1 auto;
+  min-height: 7rem;
+  max-height: 55%;
+  overflow: auto;
+  padding-left: 0.25rem;
+}
+
+/* Token colours. These come from the parser's own token stream, so a word is
+   coloured as a keyword only if the parser treated it as one. */
+.mt-tok-keyword {
+  color: var(--mt-blue);
+}
+.mt-tok-function {
+  color: var(--mt-green);
+}
+.mt-tok-number {
+  color: var(--mt-text);
+  font-weight: 600;
+}
+.mt-tok-symbol {
+  color: var(--mt-ochre);
+}
+.mt-tok-operator {
+  color: var(--mt-text-muted);
+}
+.mt-tok-raw {
+  color: var(--mt-ochre);
+  font-style: italic;
+}
+.mt-tok-text {
+  color: var(--mt-green);
+}
+.mt-tok-unknown {
+  color: var(--mt-red);
+}
+
+.mt-diag-error {
+  text-decoration: underline wavy var(--mt-red);
+  text-underline-offset: 3px;
+}
+.mt-diag-warning {
+  text-decoration: underline wavy var(--mt-ochre);
+  text-underline-offset: 3px;
+}
+.mt-diag-info {
+  text-decoration: underline dotted var(--mt-text-faint);
+  text-underline-offset: 3px;
+}
+
+.mt-ambiguous {
+  background: color-mix(in srgb, var(--mt-ochre) 14%, transparent);
+  border-bottom: 1px dashed var(--mt-ochre);
+}
+
+/* ========================================================================= */
+/* The proof sheet — the signature element                                   */
+/* ========================================================================= */
+
+.mt-sheet-frame {
+  padding: 1.5rem var(--mt-rail);
+  max-width: calc(var(--mt-measure) + 2 * var(--mt-rail));
+  margin-inline: auto;
+}
+
+/*
+ * Proportioned like a page rather than a banner. A wide, short strip reads as
+ * another panel of the app; giving the sheet a bounded width and real height
+ * is what makes it read as paper.
+ */
+.mt-sheet {
+  background: var(--mt-paper);
+  color: var(--mt-paper-ink);
+  border: 1px solid var(--mt-paper-edge);
+  border-radius: var(--mt-radius);
+  box-shadow: var(--mt-shadow-sheet);
+  padding: 3rem 2.5rem;
+  min-height: min(30vh, 15rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  position: relative;
+}
+
+/* A hairline at the head of the sheet, the way a proof is ruled. */
+.mt-sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0.75rem 0.75rem auto;
+  height: 1px;
+  background: var(--mt-paper-rule);
+}
+
+.mt-sheet .katex {
+  font-size: 1.9rem;
+}
+
+.mt-sheet .katex-display {
+  margin: 0;
+}
+
+.mt-sheet-empty {
+  color: #9a9186;
+  font-family: var(--mt-display);
+  font-style: italic;
+  font-size: 1rem;
+}
+
+/* --- LaTeX output -------------------------------------------------------- */
+
+.mt-latex-frame {
+  padding: 0 var(--mt-rail) 1.25rem;
+  max-width: calc(var(--mt-measure) + 2 * var(--mt-rail));
+  margin-inline: auto;
+}
+
+.mt-latex {
+  font-family: var(--mt-mono);
+  font-size: 0.8125rem;
+  line-height: 1.75;
+  color: var(--mt-text);
+  background: var(--mt-surface);
+  border: 1px solid var(--mt-rule);
+  border-radius: var(--mt-radius);
+  padding: 0.875rem 1rem;
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: all;
+}
+
+.mt-latex-empty {
+  color: var(--mt-text-faint);
+}
+
+/* ========================================================================= */
+/* Panels below the editor                                                   */
+/* ========================================================================= */
+
+.mt-panels {
+  flex: 0 0 auto;
+  max-height: 52%;
+  overflow-y: auto;
+  border-top: 1px solid var(--mt-rule);
+}
+
+.mt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--mt-rail) 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.mt-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--mt-text-muted);
+  border-left: 2px solid transparent;
+  padding-left: 0.5rem;
+}
+
+.mt-item--error {
+  border-left-color: var(--mt-red);
+}
+.mt-item--warning {
+  border-left-color: var(--mt-ochre);
+}
+.mt-item--info {
+  border-left-color: var(--mt-rule-strong);
+}
+
+.mt-item-code {
+  font-family: var(--mt-mono);
+  font-size: 0.6875rem;
+  color: var(--mt-text-faint);
+}
+
+/* --- Interpretations (ambiguity chooser) --------------------------------- */
+
+.mt-amb {
+  border: 1px solid var(--mt-rule);
+  border-left: 2px solid var(--mt-ochre);
+  border-radius: var(--mt-radius);
+  padding: 0.625rem 0.75rem;
+  background: var(--mt-surface-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.mt-amb-question {
+  font-size: 0.8125rem;
+  color: var(--mt-text);
+  margin: 0;
+}
+
+.mt-amb-source {
+  font-family: var(--mt-mono);
+  font-size: 0.75rem;
+  color: var(--mt-ochre);
+}
+
+.mt-amb-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.mt-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--mt-text-muted);
+  background: transparent;
+  border: 1px solid var(--mt-rule);
+  border-radius: var(--mt-radius);
+  padding: 0.375rem 0.5rem;
+  cursor: pointer;
+  transition: border-color 120ms, color 120ms;
+}
+
+.mt-choice:hover {
+  border-color: var(--mt-rule-strong);
+  color: var(--mt-text);
+}
+
+.mt-choice[aria-pressed='true'] {
+  border-color: var(--mt-ochre);
+  color: var(--mt-text);
+}
+
+/* Each option previews as real rendered mathematics, on a paper chip, so the
+   choice is made by looking rather than by reading a description. */
+.mt-choice-preview {
+  background: var(--mt-paper);
+  color: var(--mt-paper-ink);
+  border-radius: 2px;
+  padding: 0.25rem 0.5rem;
+  flex: 1;
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.mt-choice-preview .katex {
+  font-size: 1rem;
+}
+
+.mt-choice-mark {
+  width: 0.75rem;
+  flex-shrink: 0;
+  color: var(--mt-ochre);
+}
+
+/* --- Examples ------------------------------------------------------------ */
+
+.mt-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0 var(--mt-rail) 0.875rem;
+}
+
+.mt-example {
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--mt-text-muted);
+  background: transparent;
+  border: 1px solid var(--mt-rule);
+  border-radius: 999px;
+  padding: 0.2rem 0.625rem;
+  cursor: pointer;
+  transition: color 120ms, border-color 120ms;
+}
+
+.mt-example:hover {
+  color: var(--mt-blue);
+  border-color: var(--mt-blue-dim);
+}
+
+/* ========================================================================= */
+/* Status bar                                                                */
+/* ========================================================================= */
+
+/*
+ * Real numbers, not reassurance. Latency is an explicit product requirement,
+ * so the tool states its own measurement and lets the user hold it to it.
+ */
+.mt-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+  height: 26px;
+  padding: 0 var(--mt-rail);
+  border-top: 1px solid var(--mt-rule);
+  background: var(--mt-surface);
+  font-family: var(--mt-mono);
+  font-size: 0.6875rem;
+  color: var(--mt-text-faint);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.mt-status-ok {
+  color: var(--mt-green);
+}
+.mt-status-warn {
+  color: var(--mt-ochre);
+}
+.mt-status-err {
+  color: var(--mt-red);
+}
+
+.mt-status-spacer {
+  margin-left: auto;
+}
+
+/* ========================================================================= */
+/* Responsive                                                                */
+/* ========================================================================= */
+
+@media (max-width: 900px) {
+  .mt-main {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .mt-pane--source {
+    border-right: none;
+    border-bottom: 1px solid var(--mt-rule);
+  }
+
+  .mt-sheet {
+    padding: 2rem 1rem;
+  }
+
+  .mt-sheet .katex {
+    font-size: 1.4rem;
+  }
+
+  .mt-tagline {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .mt-titlebar {
+    height: auto;
+    padding: 0.5rem var(--mt-rail);
+    flex-wrap: wrap;
+  }
+}
+
+/* ========================================================================= */
+/* Print — this is also the PDF export path                                  */
+/* ========================================================================= */
+
+/*
+ * "Save PDF" is `window.print()`, so this stylesheet *is* the PDF layout.
+ * Everything but the sheet is removed, and the sheet drops its shadow and
+ * border to become the page itself. The mathematics stays vector text, so the
+ * output is sharp at any zoom and still selectable.
+ */
+@media print {
+  .mt-titlebar,
+  .mt-pane--source,
+  .mt-statusbar,
+  .mt-label,
+  .mt-latex-frame {
+    display: none !important;
+  }
+
+  html,
+  body,
+  #root,
+  .mt-app,
+  .mt-main,
+  .mt-pane--output {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .mt-sheet-frame {
+    padding: 0 !important;
+  }
+
+  .mt-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #000 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+  }
+
+  .mt-sheet::before {
+    display: none !important;
+  }
+
+  .mt-sheet .katex {
+    font-size: 2rem;
+  }
+
+  @page {
+    margin: 24mm;
+  }
+}
+
+/*
+ * The preview re-renders on every keystroke, so it is never animated —
+ * transitions there would read as lag in a tool whose entire promise is that it
+ * does not lag. Motion is spent only on controls the user is deliberately
+ * touching.
+ */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

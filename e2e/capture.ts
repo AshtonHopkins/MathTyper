@@ -1,0 +1,84 @@
+import { chromium } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath, URL } from 'node:url';
+
+/**
+ * Captures the README screenshots from the real application.
+ *
+ * Run against a server you have already started:
+ *   npm run preview -- --port 4173
+ *   npx tsx e2e/capture.ts
+ *
+ * Screenshots are generated rather than hand-taken so they cannot drift from
+ * what the app currently looks like — a stale screenshot in a README is a
+ * quietly broken promise.
+ */
+const BASE = process.env.CAPTURE_URL ?? 'http://localhost:4173';
+const OUT = fileURLToPath(new URL('../docs/images/', import.meta.url));
+
+const SHOTS = [
+  {
+    name: 'editor-dark',
+    theme: 'dark',
+    source: 'integral from zero to infinity of x squared e to the minus x dx',
+  },
+  {
+    name: 'editor-light',
+    theme: 'light',
+    source: 'x equals fraction minus b plus or minus square root of (b squared minus 4 a c) over 2 a',
+  },
+  {
+    name: 'ambiguity',
+    theme: 'dark',
+    source: 'sin x squared',
+  },
+  {
+    name: 'recovery',
+    theme: 'dark',
+    source: 'integral from',
+  },
+  {
+    name: 'matrix',
+    theme: 'dark',
+    source: 'matrix [1, 2; 3, 4] times vector [x, y]',
+  },
+];
+
+async function main(): Promise<void> {
+  mkdirSync(OUT, { recursive: true });
+
+  const browser = await chromium.launch();
+
+  for (const shot of SHOTS) {
+    // A fresh context per shot. `addInitScript` accumulates on a reused page,
+    // so successive shots would stack seed scripts on top of each other.
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 860 },
+      deviceScaleFactor: 2,
+    });
+    await context.addInitScript(
+      ([theme, source]) => {
+        localStorage.clear();
+        localStorage.setItem('mathtyper.theme', theme as string);
+        localStorage.setItem('mathtyper.document', source as string);
+      },
+      [shot.theme, shot.source] as const,
+    );
+
+    const page = await context.newPage();
+    await page.goto(BASE, { waitUntil: 'load' });
+    await page.waitForSelector('.mt-sheet .katex', { timeout: 15_000 });
+    // Let webfonts settle so the type in the capture matches the type on screen.
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${OUT}${shot.name}.png` });
+    console.log(`captured ${shot.name}.png`);
+    await context.close();
+  }
+
+  await browser.close();
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});

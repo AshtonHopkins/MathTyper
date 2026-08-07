@@ -46,7 +46,11 @@ export const CORPUS: readonly CorpusEntry[] = [
   { input: 'a plus b plus c', latex: 'a + b + c' },
   { input: 'a minus b minus c', latex: 'a - b - c' },
   { input: '2 times 3', latex: '2 \\times 3' },
-  { input: 'x plus or minus y', latex: 'x + \\pm y' },
+  {
+    input: 'x plus or minus y',
+    latex: 'x \\pm y',
+    note: 'The sign is the operator here, not a plus applied to a signed operand.',
+  },
   { input: 'a mod b', latex: 'a \\bmod b' },
 
   // --- fractions ------------------------------------------------------------
@@ -72,7 +76,7 @@ export const CORPUS: readonly CorpusEntry[] = [
   { input: 'minus x squared', latex: '-x^2', note: 'Power binds tighter than unary minus.' },
   { input: '(a plus b) squared', latex: '\\left(a + b\\right)^2' },
   { input: 'square root of x', latex: '\\sqrt{x}' },
-  { input: 'square root of (x plus 1)', latex: '\\sqrt{\\left(x + 1\\right)}' },
+  { input: 'square root of (x plus 1)', latex: '\\sqrt{x + 1}' },
   { input: 'cube root of x', latex: '\\sqrt[3]{x}' },
   { input: 'fourth root of x', latex: '\\sqrt[4]{x}' },
   { input: 'nth root of x', latex: '\\sqrt[n]{x}' },
@@ -80,7 +84,16 @@ export const CORPUS: readonly CorpusEntry[] = [
   // --- subscripts -----------------------------------------------------------
   { input: 'x sub i', latex: 'x_i' },
   { input: 'x sub i plus 1', latex: 'x_i + 1', note: 'A subscript takes exactly one tight operand.' },
-  { input: 'x sub (i plus 1)', latex: 'x_{\\left(i + 1\\right)}' },
+  {
+    input: 'x sub (i plus 1)',
+    latex: 'x_{i + 1}',
+    note: 'The brace already groups, so the typed parentheses are not typeset.',
+  },
+  {
+    input: 'square root of (b squared minus 4 a c)',
+    latex: '\\sqrt{b^2 - 4 a c}',
+    note: 'Same rule under a radical — the user typed brackets to group, not to see.',
+  },
   { input: 'a sub 1 plus a sub 2', latex: 'a_1 + a_2' },
 
   // --- Greek ----------------------------------------------------------------
