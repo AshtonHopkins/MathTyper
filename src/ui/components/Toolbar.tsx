@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Theme } from '../storage.ts';
-import { exportPdf, exportTex } from '../export.ts';
+import { exportPdf, exportTexDocument } from '../export.ts';
+import type { Block } from '../../core/document/blocks.ts';
 
 interface ToolbarProps {
   readonly latex: string;
   readonly source: string;
+  readonly blocks: readonly Block[];
   readonly theme: Theme;
   onToggleTheme(): void;
 }
@@ -16,7 +18,13 @@ interface ToolbarProps {
  * "Copied", then reverts. No toast, no dialog — the label is the confirmation,
  * and it appears exactly where the user is already looking.
  */
-export function Toolbar({ latex, source, theme, onToggleTheme }: ToolbarProps): React.JSX.Element {
+export function Toolbar({
+  latex,
+  source,
+  blocks,
+  theme,
+  onToggleTheme,
+}: ToolbarProps): React.JSX.Element {
   const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,7 +70,7 @@ export function Toolbar({ latex, source, theme, onToggleTheme }: ToolbarProps): 
       >
         {copied === 'math' ? 'Copied' : 'Copy as $$…$$'}
       </button>
-      <button type="button" className="mt-btn" onClick={() => exportTex(source, latex)}>
+      <button type="button" className="mt-btn" onClick={() => exportTexDocument(blocks, source)}>
         Export .tex
       </button>
       <button type="button" className="mt-btn" onClick={() => exportPdf()}>

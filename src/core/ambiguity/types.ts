@@ -25,7 +25,17 @@ export type AmbiguityKind =
   | 'bigop-extent'
   | 'root-extent'
   | 'power-chain'
-  | 'differential-binding';
+  | 'differential-binding'
+  /**
+   * Is this line mathematics or prose?
+   *
+   * The document-level ambiguity, and the one with the most at stake. Every
+   * other kind picks between two readings of something that is definitely
+   * mathematics; this one decides whether to treat a line as mathematics at all.
+   * It reuses the same machinery deliberately — a default that is applied
+   * immediately, disclosed, reversible in one click, and remembered by pattern.
+   */
+  | 'block-mode';
 
 export interface AmbiguityChoice {
   /** Stable within its record; part of the persisted resolution. */

@@ -1,3 +1,6 @@
+import type { Block } from '../core/document/blocks.ts';
+import { blocksToTex } from '../core/document/export.ts';
+
 /**
  * Getting work out of the editor.
  *
@@ -28,6 +31,17 @@ export function buildTexDocument(source: string, latex: string): string {
 
 \\end{document}
 `;
+}
+
+/**
+ * Exports the document with its structure intact — sections, paragraphs and
+ * display mathematics rather than one bare expression.
+ *
+ * The block walk lives in `core/document/export.ts` so it can be tested without
+ * a DOM; this function is only the download.
+ */
+export function exportTexDocument(blocks: readonly Block[], source: string): void {
+  download(blocksToTex(blocks, source, { includeSource: true }), 'mathtyper.tex', 'application/x-tex');
 }
 
 export function exportTex(source: string, latex: string): void {

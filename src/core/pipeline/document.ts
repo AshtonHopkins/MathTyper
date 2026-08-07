@@ -3,6 +3,8 @@ import type { AmbiguityRecord, ResolutionMap } from '../ambiguity/types.ts';
 import type { Token } from '../tokenizer/tokens.ts';
 import type { CompileResult } from './compile.ts';
 import { compile } from './compile.ts';
+import type { Block } from '../document/blocks.ts';
+import { toBlocks } from '../document/blocks.ts';
 
 /**
  * Multi-line documents, compiled incrementally.
@@ -32,7 +34,15 @@ export interface CompiledLine {
 export interface DocumentResult {
   readonly source: string;
   readonly lines: readonly CompiledLine[];
-  /** Each non-empty line's LaTeX, in order. */
+  /**
+   * The document as headings, mathematics and prose.
+   *
+   * A view over `lines`, not a replacement: the line stays the unit of
+   * compilation and caching, so grouping is free and a keystroke still costs one
+   * compile no matter how long the document grows.
+   */
+  readonly blocks: readonly Block[];
+  /** Each mathematics line's LaTeX, in order. */
   readonly latexLines: readonly string[];
   /** All diagnostics, with spans mapped into document coordinates. */
   readonly diagnostics: readonly Diagnostic[];
@@ -98,26 +108,42 @@ export class DocumentCompiler {
       }
 
       lines.push({ index, source: text, offset, result, fromCache });
-
-      if (text.trim().length > 0) {
-        latexLines.push(result.latex);
-        if (result.partial) partial = true;
-      }
-
-      // Spans arrive relative to the line; the editor needs them relative to
-      // the document, so every one is shifted by the line's start offset.
-      for (const d of result.diagnostics) diagnostics.push(shiftDiagnostic(d, offset));
-      for (const a of result.ambiguities) ambiguities.push(shiftAmbiguity(a, offset));
-      for (const t of result.tokens) {
-        if (t.type !== 'eof') tokens.push(shiftToken(t, offset));
-      }
-
       offset += text.length + 1; // +1 for the newline
+    }
+
+    const blocks = toBlocks(
+      lines.map((l) => ({ line: l.index, source: l.source, offset: l.offset, result: l.result })),
+      resolutions,
+    );
+
+    // Only mathematics contributes LaTeX and partiality. A prose line compiles
+    // like everything else — into a product of single-letter variables — so
+    // counting it here would fill the output with nonsense and mark a finished
+    // document as half-typed.
+    for (const block of blocks) {
+      if (block.kind !== 'Math') continue;
+      latexLines.push(block.result.latex);
+      if (block.result.partial) partial = true;
+    }
+
+    // Spans arrive relative to the line; the editor needs them relative to the
+    // document, so every one is shifted by its line's start offset. Prose is
+    // skipped: its diagnostics are all artefacts of reading English as algebra,
+    // and underlining every word of a sentence would be worse than useless.
+    for (const line of lines) {
+      const isProse = blocks[line.index]?.kind !== 'Math';
+      if (isProse) continue;
+      for (const d of line.result.diagnostics) diagnostics.push(shiftDiagnostic(d, line.offset));
+      for (const a of line.result.ambiguities) ambiguities.push(shiftAmbiguity(a, line.offset));
+      for (const t of line.result.tokens) {
+        if (t.type !== 'eof') tokens.push(shiftToken(t, line.offset));
+      }
     }
 
     return {
       source,
       lines,
+      blocks,
       latexLines,
       diagnostics,
       ambiguities,

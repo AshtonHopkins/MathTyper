@@ -4,7 +4,8 @@ import type { DocumentResult } from '../core/pipeline/document.ts';
 import { countNodes } from '../core/ast/visitor.ts';
 import { MathEditor } from '../editor/MathEditor.tsx';
 import { STARTER_EXAMPLES } from '../editor/completions.ts';
-import { MathSheet } from './components/MathSheet.tsx';
+import { DocumentSheet } from './components/DocumentSheet.tsx';
+import { summarise } from '../core/document/export.ts';
 import { IssueList } from './components/IssueList.tsx';
 import { Interpretations } from './components/Interpretations.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
@@ -116,9 +117,15 @@ export function App(): React.JSX.Element {
   const repair = useSuggestions(source, result.diagnostics);
 
   const nodeCount = useMemo(
-    () => result.lines.reduce((total, line) => total + countNodes(line.result.ast), 0),
-    [result.lines],
+    () =>
+      result.blocks.reduce(
+        (total, block) => (block.kind === 'Math' ? total + countNodes(block.result.ast) : total),
+        0,
+      ),
+    [result.blocks],
   );
+
+  const outline = useMemo(() => summarise(result.blocks), [result.blocks]);
 
   return (
     <div className="mt-app">
@@ -130,6 +137,7 @@ export function App(): React.JSX.Element {
         <Toolbar
           latex={joinedLatex}
           source={source}
+          blocks={result.blocks}
           theme={theme}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         />
@@ -187,9 +195,20 @@ export function App(): React.JSX.Element {
 
         <section className="mt-pane mt-pane--output" aria-label="Rendered output">
           <div className="mt-output-inner">
-            <h2 className="mt-label">Rendered</h2>
+            <h2 className="mt-label">
+              Document
+              <span className="mt-label-count">
+                {[
+                  outline.headings > 0 && `${outline.headings} heading${outline.headings === 1 ? '' : 's'}`,
+                  outline.maths > 0 && `${outline.maths} equation${outline.maths === 1 ? '' : 's'}`,
+                  outline.prose > 0 && `${outline.prose} paragraph${outline.prose === 1 ? '' : 's'}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </h2>
             <div className="mt-sheet-frame">
-              <MathSheet latexLines={result.latexLines} />
+              <DocumentSheet blocks={result.blocks} onSetMode={resolve} />
             </div>
 
             <h2 className="mt-label">

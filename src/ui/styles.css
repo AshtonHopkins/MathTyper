@@ -400,6 +400,143 @@ body {
   font-size: 1rem;
 }
 
+/* --- the document on the page -------------------------------------------- */
+
+/*
+ * A document flows from the top; a single expression sits in the middle. The
+ * sheet centres its contents by default, which is right for one equation and
+ * wrong for a page of them, so a document overrides the alignment rather than
+ * the sheet guessing which it is holding.
+ */
+.mt-sheet:has(.mt-doc) {
+  display: block;
+  align-items: initial;
+  overflow-y: visible;
+  padding: 3.25rem 3rem;
+}
+
+.mt-doc {
+  width: 100%;
+  text-align: left;
+}
+
+.mt-doc-h {
+  font-family: var(--mt-display);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 2rem 0 0.75rem;
+  color: var(--mt-paper-ink);
+}
+
+.mt-doc > .mt-doc-h:first-child {
+  margin-top: 0;
+}
+
+.mt-doc-h1 {
+  font-size: 1.6rem;
+  letter-spacing: -0.01em;
+}
+.mt-doc-h2 {
+  font-size: 1.3rem;
+}
+.mt-doc-h3 {
+  font-size: 1.1rem;
+  font-style: italic;
+}
+
+/*
+ * Every block owns the gutter its mode-toggle sits in, so the control never
+ * overlaps the text and the measure stays the same whether the toggle is
+ * visible or not — nothing reflows on hover.
+ */
+.mt-doc-block {
+  position: relative;
+  padding-right: 2rem;
+}
+
+.mt-doc-prose p {
+  font-family: var(--mt-display);
+  font-size: 1.02rem;
+  line-height: 1.7;
+  margin: 0 0 0.9rem;
+  max-width: var(--mt-measure);
+  color: var(--mt-paper-ink);
+}
+
+.mt-doc-inline .katex {
+  font-size: 1.05em;
+}
+
+.mt-doc-math {
+  margin: 1.4rem 0;
+  overflow-x: auto;
+}
+
+.mt-doc-math .katex {
+  font-size: 1.5rem;
+}
+
+.mt-doc-math .katex-display {
+  margin: 0;
+}
+
+/*
+ * A line the classifier nearly got wrong. Marked with a rule in the margin
+ * rather than a colour wash or an icon: it has to be findable without
+ * competing with the mathematics for attention, because most of the time the
+ * classifier is right and the mark is just reassurance.
+ */
+.mt-doc-block.is-uncertain::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.15rem;
+  left: -1rem;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--mt-paper-rule);
+}
+
+.mt-block-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--mt-radius-sm, 4px);
+  background: transparent;
+  color: #b3a894;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.mt-doc-block:hover .mt-block-toggle,
+.mt-block-toggle:focus-visible {
+  opacity: 1;
+}
+
+.mt-block-toggle:hover {
+  color: var(--mt-paper-ink);
+  border-color: var(--mt-paper-edge);
+}
+
+/* Keyboard users get the control unconditionally; it cannot be hovered into. */
+.mt-block-toggle:focus-visible {
+  outline: 2px solid var(--mt-accent, #3b82f6);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mt-block-toggle {
+    transition: none;
+  }
+}
+
 /* --- LaTeX output -------------------------------------------------------- */
 
 .mt-latex-frame {
@@ -707,6 +844,47 @@ body {
 
   .mt-sheet .katex {
     font-size: 2rem;
+  }
+
+  /* Controls are not part of the document. */
+  .mt-block-toggle,
+  .mt-doc-block.is-uncertain::before {
+    display: none !important;
+  }
+
+  .mt-doc-block {
+    padding-right: 0 !important;
+  }
+
+  /*
+   * Display mathematics is set larger than body text but nowhere near the 2rem
+   * a lone equation gets — on a page with prose around it, that would tower
+   * over the sentences it belongs to.
+   */
+  .mt-doc-math .katex {
+    font-size: 1.35rem;
+  }
+
+  .mt-doc-inline .katex {
+    font-size: 1.05em;
+  }
+
+  .mt-doc-prose p {
+    font-size: 11pt;
+    line-height: 1.6;
+    orphans: 2;
+    widows: 2;
+  }
+
+  /* A heading stranded at the foot of a page is a typesetting bug. */
+  .mt-doc-h {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .mt-doc-math {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   @page {
