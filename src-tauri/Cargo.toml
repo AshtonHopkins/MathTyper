@@ -1,0 +1,36 @@
+[package]
+name = "mathtyper"
+version = "0.2.0"
+description = "Write mathematics in English. Get LaTeX."
+authors = ["MathTyper contributors"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "mathtyper_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+# Enabled by `tauri dev`; keeps the devtools out of release builds.
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+# The binary ships alongside a model, so size is worth optimising for. `opt-level
+# = "s"` and LTO together cut the shell substantially with no measurable effect
+# on a workload whose real cost is inference, not glue.
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,15 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Diagnostic } from '../core/diagnostics.ts';
 import type { Suggestion } from '../ai/index.ts';
-import { RepairService, REPAIR_DEBOUNCE_MS, needsRepair, unknownVocabulary } from '../ai/index.ts';
+import {
+  RepairService,
+  REPAIR_DEBOUNCE_MS,
+  needsRepair,
+  needsRepairWhenSettled,
+  recordCorrection,
+  unknownVocabulary,
+} from '../ai/index.ts';
 
 interface SuggestionState {
   readonly suggestions: readonly Suggestion[];
   readonly pending: boolean;
   readonly modelAvailable: boolean;
+  /**
+   * Records that `before` was fixed by `after`, so the next identical failure
+   * can be answered from the user's own history rather than guessed at again.
+   */
+  remember(before: string, after: string, origin: 'edit' | 'accepted-suggestion'): void;
 }
 
-const EMPTY: SuggestionState = { suggestions: [], pending: false, modelAvailable: false };
+type StoredState = Omit<SuggestionState, 'remember'>;
+
+const EMPTY: StoredState = { suggestions: [], pending: false, modelAvailable: false };
 
 /**
  * Repair suggestions, kept strictly off the typing path.
@@ -30,10 +44,20 @@ const EMPTY: SuggestionState = { suggestions: [], pending: false, modelAvailable
 export function useSuggestions(
   source: string,
   diagnostics: readonly Diagnostic[],
+  partial: boolean,
 ): SuggestionState {
-  const [state, setState] = useState<SuggestionState>(EMPTY);
+  const [state, setState] = useState<StoredState>(EMPTY);
   const service = useRef<RepairService>(null);
   service.current ??= new RepairService();
+
+  const remember = useCallback(
+    (before: string, after: string, origin: 'edit' | 'accepted-suggestion') => {
+      if (before.trim().length === 0 || before === after) return;
+      recordCorrection({ before, after, at: Date.now(), origin });
+      service.current?.refreshCorpus();
+    },
+    [],
+  );
 
   // Ask the proxy once whether model suggestions exist. Without it the offline
   // provider does everything and the UI never mentions a model.
@@ -49,7 +73,16 @@ export function useSuggestions(
 
   useEffect(() => {
     const unknownWords = unknownVocabulary(source);
-    if (source.trim().length === 0 || !needsRepair(diagnostics, unknownWords)) {
+
+    // Two questions, deliberately different. The loose one decides whether to
+    // start the timer at all; the strict one decides whether to show a spinner.
+    // An incomplete expression is worth helping with *after* typing stops, but
+    // showing "thinking…" on every keystroke of every half-typed line is how a
+    // panel earns being ignored.
+    const worthWaitingFor = needsRepairWhenSettled(diagnostics, unknownWords, partial);
+    const alreadyFailing = needsRepair(diagnostics, unknownWords);
+
+    if (source.trim().length === 0 || !worthWaitingFor) {
       setState((previous) =>
         previous.suggestions.length === 0 && !previous.pending
           ? previous
@@ -59,7 +92,7 @@ export function useSuggestions(
     }
 
     const controller = new AbortController();
-    setState((previous) => ({ ...previous, pending: true }));
+    if (alreadyFailing) setState((previous) => ({ ...previous, pending: true }));
 
     const timer = setTimeout(() => {
       void service.current
@@ -79,7 +112,7 @@ export function useSuggestions(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [source, diagnostics]);
+  }, [source, diagnostics, partial]);
 
-  return state;
+  return { ...state, remember };
 }

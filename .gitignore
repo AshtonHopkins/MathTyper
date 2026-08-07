@@ -29,3 +29,7 @@ bench/results/*.json
 venv/
 __pycache__/
 *.pyc
+
+# Tauri build output
+src-tauri/target/
+src-tauri/gen/

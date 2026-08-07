@@ -13,6 +13,8 @@ import { Toolbar } from './components/Toolbar.tsx';
 import { HistoryPanel } from './components/HistoryPanel.tsx';
 import { Suggestions } from './components/Suggestions.tsx';
 import { useSuggestions } from './useSuggestions.ts';
+import { useDocumentFile } from './useDocumentFile.ts';
+import { useCorrectionCapture } from './useCorrectionCapture.ts';
 import {
   loadDocument,
   loadHistory,
@@ -93,6 +95,43 @@ export function App(): React.JSX.Element {
     setReplaceWith({ source: next, nonce: nonce.current });
   }, []);
 
+  // The open file, on desktop. Every method is a no-op in the browser, so
+  // nothing here needs a branch of its own.
+  const file = useDocumentFile(source);
+
+  const openFile = useCallback(() => {
+    void file.open().then((contents) => {
+      if (contents !== undefined) replaceDocument(contents);
+    });
+  }, [file, replaceDocument]);
+
+  /**
+   * The shortcuts a desktop editor is expected to have.
+   *
+   * Registered on the window rather than in the CodeMirror keymap so they work
+   * with focus anywhere in the app — a user who has just clicked the preview
+   * still expects ⌘S to save.
+   */
+  useEffect(() => {
+    if (!file.available) return;
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const key = event.key.toLowerCase();
+
+      if (key === 's') {
+        event.preventDefault();
+        void (event.shiftKey ? file.saveAs(source) : file.save(source));
+      } else if (key === 'o') {
+        event.preventDefault();
+        openFile();
+      }
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [file, source, openFile]);
+
   const annotations = useMemo(
     () => ({
       tokens: result.tokens,
@@ -114,7 +153,18 @@ export function App(): React.JSX.Element {
 
   // Repair suggestions run only when the compiler actually failed, debounced
   // and abortable — never on the typing path. See useSuggestions.
-  const repair = useSuggestions(source, result.diagnostics);
+  const repair = useSuggestions(source, result.diagnostics, result.partial);
+
+  // Every fix the user makes by hand becomes evidence for the next one.
+  useCorrectionCapture(result.blocks, repair.remember);
+
+  const applySuggestion = useCallback(
+    (replacement: string) => {
+      repair.remember(source, replacement, 'accepted-suggestion');
+      replaceDocument(replacement);
+    },
+    [repair, source, replaceDocument],
+  );
 
   const nodeCount = useMemo(
     () =>
@@ -139,6 +189,8 @@ export function App(): React.JSX.Element {
           source={source}
           blocks={result.blocks}
           theme={theme}
+          file={file}
+          onOpen={openFile}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         />
       </header>
@@ -172,7 +224,7 @@ export function App(): React.JSX.Element {
             <Suggestions
               suggestions={repair.suggestions}
               pending={repair.pending}
-              onApply={replaceDocument}
+              onApply={applySuggestion}
             />
 
             <h2 className="mt-label">Try</h2>

@@ -1,5 +1,6 @@
 import type { Block } from '../core/document/blocks.ts';
 import { blocksToTex } from '../core/document/export.ts';
+import { isDesktop, saveGenerated } from './desktop.ts';
 
 /**
  * Getting work out of the editor.
@@ -40,8 +41,19 @@ export function buildTexDocument(source: string, latex: string): string {
  * The block walk lives in `core/document/export.ts` so it can be tested without
  * a DOM; this function is only the download.
  */
-export function exportTexDocument(blocks: readonly Block[], source: string): void {
-  download(blocksToTex(blocks, source, { includeSource: true }), 'mathtyper.tex', 'application/x-tex');
+export async function exportTexDocument(
+  blocks: readonly Block[],
+  source: string,
+): Promise<void> {
+  const tex = blocksToTex(blocks, source, { includeSource: true });
+
+  // On the desktop this is a real save dialog writing a real file. In a browser
+  // it is a download, which is the best that surface allows.
+  if (isDesktop()) {
+    await saveGenerated(tex, 'mathtyper.tex', 'tex', 'LaTeX document');
+    return;
+  }
+  download(tex, 'mathtyper.tex', 'application/x-tex');
 }
 
 export function exportTex(source: string, latex: string): void {

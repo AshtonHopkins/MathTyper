@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Theme } from '../storage.ts';
 import { exportPdf, exportTexDocument } from '../export.ts';
 import type { Block } from '../../core/document/blocks.ts';
+import type { DocumentFileState } from '../useDocumentFile.ts';
 
 interface ToolbarProps {
   readonly latex: string;
   readonly source: string;
   readonly blocks: readonly Block[];
   readonly theme: Theme;
+  readonly file: DocumentFileState;
+  onOpen(): void;
   onToggleTheme(): void;
 }
 
@@ -23,6 +26,8 @@ export function Toolbar({
   source,
   blocks,
   theme,
+  file,
+  onOpen,
   onToggleTheme,
 }: ToolbarProps): React.JSX.Element {
   const [copied, setCopied] = useState<string | null>(null);
@@ -54,6 +59,22 @@ export function Toolbar({
 
   return (
     <div className="mt-titlebar-actions">
+      {file.available && (
+        <>
+          <button type="button" className="mt-btn" onClick={onOpen}>
+            Open
+          </button>
+          <button
+            type="button"
+            className="mt-btn"
+            onClick={() => void file.save(source)}
+            title={file.path ?? 'Choose where to save'}
+          >
+            {file.dirty || file.path === undefined ? 'Save' : 'Saved'}
+          </button>
+          <span className="mt-toolbar-divider" aria-hidden="true" />
+        </>
+      )}
       <button
         type="button"
         className="mt-btn"
@@ -70,7 +91,11 @@ export function Toolbar({
       >
         {copied === 'math' ? 'Copied' : 'Copy as $$…$$'}
       </button>
-      <button type="button" className="mt-btn" onClick={() => exportTexDocument(blocks, source)}>
+      <button
+        type="button"
+        className="mt-btn"
+        onClick={() => void exportTexDocument(blocks, source)}
+      >
         Export .tex
       </button>
       <button type="button" className="mt-btn" onClick={() => exportPdf()}>

@@ -12,10 +12,13 @@ import type { Diagnostic } from '../core/diagnostics.ts';
 import type { AiProvider, RepairRequest, Suggestion } from './types.ts';
 import { HeuristicProvider } from './heuristic.ts';
 import { ClaudeProvider } from './claude.ts';
+import { RetrievalProvider } from './retrieval.ts';
 import { looksLikeTypo } from './lexicon-match.ts';
 
 export type { AiProvider, RepairRequest, Suggestion } from './types.ts';
 export { MIN_CONFIDENCE, REPAIR_DEBOUNCE_MS } from './types.ts';
+export { clearCorpus, loadCorpus, recordCorrection, retrieve } from './corpus.ts';
+export type { CorrectionPair } from './corpus.ts';
 
 /** Every word the lexicon recognises, for detecting vocabulary gaps. */
 const KNOWN_WORDS: ReadonlySet<string> = (() => {
@@ -107,15 +110,46 @@ export function needsRepair(diagnostics: readonly Diagnostic[], unknownWords: re
 }
 
 /**
- * Runs providers and merges their suggestions.
+ * The same question, asked once the user has stopped typing.
  *
- * The offline provider always runs and always returns first; the model provider
- * is additive. That ordering is the point — a working suggestion is on screen
- * before any network request completes, and if the network never answers,
- * nothing is missing.
+ * A partial parse is the normal state of a line mid-keystroke, so `needsRepair`
+ * ignores it — nagging on every character would train the user to ignore the
+ * panel. But after the debounce has elapsed, "this expression is still
+ * incomplete" stops being noise and becomes the most informative signal
+ * available: the parser knows exactly what it was waiting for.
+ *
+ * That distinction matters more than it sounds. Of 122 measured real failures,
+ * 32 reached no provider at all, and most were structurally wrong rather than
+ * misspelled — a dropped `from` or `of` leaves input that is lexically perfect,
+ * so no vocabulary signal exists to catch it. Only the hole in the tree does.
+ */
+export function needsRepairWhenSettled(
+  diagnostics: readonly Diagnostic[],
+  unknownWords: readonly string[],
+  partial: boolean,
+): boolean {
+  return needsRepair(diagnostics, unknownWords) || partial;
+}
+
+/**
+ * The repair ladder.
+ *
+ * Rungs run cheapest-first and each is allowed to answer before the next is
+ * asked. The order is not arbitrary — it follows the measured baseline, where
+ * edit distance repairs 85% of typos and structurally cannot touch reordering or
+ * phrasing, because it cannot move a word.
+ *
+ *   1. edit distance   — instant, offline, owns typos
+ *   2. retrieval       — exact, untrained, owns repeated phrasings
+ *   3. model           — optional, remote, everything left over
+ *
+ * A working suggestion is therefore on screen before any network request
+ * completes, and if the network never answers, nothing is missing. Whatever a
+ * model adds, it is asked only for what the rungs above could not answer.
  */
 export class RepairService {
   private readonly heuristic = new HeuristicProvider();
+  private readonly retrieval = new RetrievalProvider();
   private readonly claude = new ClaudeProvider();
 
   /** Asks the proxy whether model suggestions are available. Safe to call once at startup. */
@@ -124,29 +158,58 @@ export class RepairService {
   }
 
   get providers(): AiProvider[] {
-    return [this.heuristic, this.claude];
+    return [this.heuristic, this.retrieval, this.claude];
   }
 
   get modelAvailable(): boolean {
     return this.claude.available;
   }
 
+  /** Re-reads the local corpus after a correction is recorded. */
+  refreshCorpus(): void {
+    this.retrieval.refresh();
+  }
+
   async repair(request: RepairRequest, signal: AbortSignal): Promise<Suggestion[]> {
     const offline = await this.heuristic.repair(request, signal);
     if (signal.aborted) return offline;
 
-    const model = this.claude.available ? await this.claude.repair(request, signal) : [];
+    const remembered = this.retrieval.available
+      ? await this.retrieval.repair(request, signal)
+      : [];
+    if (signal.aborted) return merge(offline, remembered);
 
-    // De-duplicate on the replacement text: when both providers land on the
-    // same fix, the offline one wins because it is already verified.
-    const seen = new Set(offline.map((s) => s.replacement));
-    const merged = [...offline];
-    for (const suggestion of model) {
+    const model = this.claude.available ? await this.claude.repair(request, signal) : [];
+    return merge(offline, remembered, model);
+  }
+}
+
+/**
+ * Merges rungs, earliest first.
+ *
+ * Sorted *within* a rung and concatenated *across* rungs, never sorted globally.
+ * That distinction is the ladder, and getting it wrong is not a nuance: a global
+ * confidence sort was measured taking the evaluation set from 19.7% to 9.0%,
+ * because a plausible-looking retrieval hit would displace a correct typo fix
+ * that the rung above had already found. Confidence is only comparable between
+ * suggestions from the same source; across sources it is not a common currency.
+ *
+ * De-duplicated on the replacement text, so when two rungs land on the same fix
+ * the earlier one keeps it — it is the cheaper and better-evidenced route to an
+ * identical answer.
+ */
+function merge(...groups: ReadonlyArray<readonly Suggestion[]>): Suggestion[] {
+  const seen = new Set<string>();
+  const merged: Suggestion[] = [];
+
+  for (const group of groups) {
+    const ranked = [...group].sort((a, b) => b.confidence - a.confidence);
+    for (const suggestion of ranked) {
       if (seen.has(suggestion.replacement)) continue;
       seen.add(suggestion.replacement);
       merged.push(suggestion);
     }
-
-    return merged.sort((a, b) => b.confidence - a.confidence).slice(0, 5);
   }
+
+  return merged.slice(0, 5);
 }

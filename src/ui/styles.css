@@ -400,6 +400,14 @@ body {
   font-size: 1rem;
 }
 
+/* A hairline between file actions and everything else in the title bar. */
+.mt-toolbar-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 0.35rem 0.25rem;
+  background: var(--mt-border, rgb(255 255 255 / 12%));
+}
+
 /* --- the document on the page -------------------------------------------- */
 
 /*

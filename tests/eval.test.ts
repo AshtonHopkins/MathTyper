@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../src/core/pipeline/compile.ts';
-import { needsRepair, unknownVocabulary } from '../src/ai/index.ts';
+import { needsRepair, needsRepairWhenSettled, unknownVocabulary } from '../src/ai/index.ts';
 import { HeuristicProvider } from '../src/ai/heuristic.ts';
 import { EVAL_CASES, PROSE_CASES } from './eval/cases.ts';
 import { CORPUS } from './corpus.ts';
@@ -69,10 +69,35 @@ describe('the no-op property', () => {
    */
   it('offers nothing on input the compiler already handles', () => {
     const falseAlarms = CORPUS.filter((entry) => {
-      const { diagnostics } = compile(entry.input);
-      return needsRepair(diagnostics, unknownVocabulary(entry.input));
+      const { diagnostics, partial } = compile(entry.input);
+      // The settled question, because that is the one the shipped editor asks
+      // once the debounce has elapsed. Guarding the stricter variant would let
+      // a regression through in the path users actually hit.
+      return needsRepairWhenSettled(diagnostics, unknownVocabulary(entry.input), partial);
     });
     expect(falseAlarms.map((e) => e.input)).toEqual([]);
+  });
+});
+
+describe('the settled gate', () => {
+  /**
+   * A partial parse is the normal state of a line mid-keystroke, so the strict
+   * gate ignores it. After the debounce it is the most informative signal there
+   * is: a dropped `from` or `of` leaves input that is lexically perfect and
+   * structurally wrong, so no vocabulary signal exists and only the hole in the
+   * tree remains. Including it took the gated count from 32 to 22.
+   */
+  it('asks for help with an incomplete expression once typing stops', () => {
+    const { diagnostics, partial } = compile('integral from');
+    const unknown = unknownVocabulary('integral from');
+    expect(needsRepair(diagnostics, unknown)).toBe(false);
+    expect(needsRepairWhenSettled(diagnostics, unknown, partial)).toBe(true);
+  });
+
+  it('still says nothing about a complete expression', () => {
+    const { diagnostics, partial } = compile('integral from 0 to 1 of x squared dx');
+    const unknown = unknownVocabulary('integral from 0 to 1 of x squared dx');
+    expect(needsRepairWhenSettled(diagnostics, unknown, partial)).toBe(false);
   });
 });
 

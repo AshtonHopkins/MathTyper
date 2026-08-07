@@ -21,15 +21,19 @@
  */
 
 import { compile } from '../../src/core/pipeline/compile.ts';
-import { needsRepair, unknownVocabulary } from '../../src/ai/index.ts';
+import { needsRepairWhenSettled, unknownVocabulary } from '../../src/ai/index.ts';
 import { HeuristicProvider } from '../../src/ai/heuristic.ts';
-import type { AiProvider } from '../../src/ai/types.ts';
+import { RetrievalProvider } from '../../src/ai/retrieval.ts';
+import type { CorrectionPair } from '../../src/ai/corpus.ts';
+import type { AiProvider, Suggestion } from '../../src/ai/types.ts';
 import { EVAL_CASES, PROSE_CASES } from '../../tests/eval/cases.ts';
 import type { Category, EvalCase } from '../../tests/eval/cases.ts';
 import { CORPUS } from '../../tests/corpus.ts';
 
 const topK = Number(argValue('--top-k') ?? '1');
 const showFailures = process.argv.includes('--failures');
+/** `--no-retrieval` isolates the offline matcher, for comparing against the original baseline. */
+const withRetrieval = !process.argv.includes('--no-retrieval');
 
 function argValue(flag: string): string | undefined {
   const index = process.argv.indexOf(flag);
@@ -49,18 +53,37 @@ async function evaluate(provider: AiProvider): Promise<Outcome[]> {
   const goldLatex = new Map(EVAL_CASES.map((c) => [c.gold, compile(c.gold).latex]));
 
   for (const testCase of EVAL_CASES) {
-    const { diagnostics } = compile(testCase.input);
+    const { diagnostics, partial } = compile(testCase.input);
     const unknown = unknownVocabulary(testCase.input);
 
-    if (!needsRepair(diagnostics, unknown)) {
+    // The settled question, because the harness is measuring what a user sees
+    // after the debounce rather than mid-keystroke.
+    if (!needsRepairWhenSettled(diagnostics, unknown, partial)) {
       outcomes.push({ testCase, gated: true, repaired: false, best: undefined });
       continue;
     }
 
-    const suggestions = await provider.repair(
-      { source: testCase.input, diagnostics, unknownWords: unknown },
-      new AbortController().signal,
-    );
+    const request = { source: testCase.input, diagnostics, unknownWords: unknown };
+    const signal = new AbortController().signal;
+
+    // Leave-one-out for retrieval: the held-out case is never in the corpus, so
+    // a hit means the shape transferred rather than the answer being memorised.
+    const corpus: CorrectionPair[] = withRetrieval
+      ? EVAL_CASES.filter((c) => c.input !== testCase.input).map((c) => ({
+          before: c.input,
+          after: c.gold,
+          at: Date.now(),
+          origin: 'edit' as const,
+        }))
+      : [];
+
+    const rank = (list: readonly Suggestion[]) =>
+      [...list].sort((a, b) => b.confidence - a.confidence);
+
+    const suggestions = [
+      ...rank(await provider.repair(request, signal)),
+      ...rank(withRetrieval ? await new RetrievalProvider(corpus).repair(request, signal) : []),
+    ];
 
     const want = goldLatex.get(testCase.gold)!;
     const considered = suggestions.slice(0, topK);
@@ -79,16 +102,16 @@ async function evaluate(provider: AiProvider): Promise<Outcome[]> {
 /** False alarms: input that already works must not attract a suggestion. */
 function noOpRegressions(): string[] {
   return CORPUS.filter((entry) => {
-    const { diagnostics } = compile(entry.input);
-    return needsRepair(diagnostics, unknownVocabulary(entry.input));
+    const { diagnostics, partial } = compile(entry.input);
+    return needsRepairWhenSettled(diagnostics, unknownVocabulary(entry.input), partial);
   }).map((e) => e.input);
 }
 
 /** Prose must be recognised as needing attention, not silently read as maths. */
 function proseDetected(): number {
   return PROSE_CASES.filter((text) => {
-    const { diagnostics } = compile(text);
-    return needsRepair(diagnostics, unknownVocabulary(text));
+    const { diagnostics, partial } = compile(text);
+    return needsRepairWhenSettled(diagnostics, unknownVocabulary(text), partial);
   }).length;
 }
 

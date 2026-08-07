@@ -34,6 +34,9 @@ export default tseslint.config(
       'test-results/**',
       '.venv/**',
       '**/site-packages/**',
+      // Tauri generates JavaScript into its Rust build directory.
+      'src-tauri/target/**',
+      'src-tauri/gen/**',
     ],
   },
 

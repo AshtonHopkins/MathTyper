@@ -20,7 +20,10 @@
     "eval": "tsx tools/eval/run.ts",
     "eval:verify": "tsx tools/eval/verify-gold.ts && tsx tools/eval/selfcheck.ts",
     "e2e": "playwright test",
-    "proxy": "node tools/proxy/server.mjs"
+    "proxy": "node tools/proxy/server.mjs",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.6",
@@ -29,6 +32,8 @@
     "@codemirror/state": "^6.7.1",
     "@codemirror/view": "^6.43.8",
     "@lezer/highlight": "^1.2.1",
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/plugin-dialog": "^2.7.2",
     "katex": "^0.18.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
@@ -37,6 +42,7 @@
     "@anthropic-ai/sdk": "^0.70.0",
     "@eslint/js": "^9.37.0",
     "@playwright/test": "^1.62.1",
+    "@tauri-apps/cli": "^2.11.4",
     "@types/katex": "^0.16.7",
     "@types/node": "^22.15.0",
     "@types/react": "^19.2.0",
