@@ -16,7 +16,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "bench": "tsx bench/index.ts",
+    "bench": "node --expose-gc --import tsx bench/index.ts",
     "e2e": "playwright test",
     "proxy": "node tools/proxy/server.mjs"
   },

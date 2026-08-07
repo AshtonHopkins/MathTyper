@@ -836,6 +836,7 @@ body {
 }
 
 .mt-suggestion-origin {
+  grid-column: 2;
   grid-row: 1 / span 2;
   align-self: center;
   font-family: var(--mt-mono);

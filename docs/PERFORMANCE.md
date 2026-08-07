@@ -1,0 +1,126 @@
+# Performance
+
+Every number here comes from `npm run bench`
+([`bench/index.ts`](../bench/index.ts)) and is reproducible. Environment:
+Node v24.13.0, win32/x64, 131-expression corpus, 200 rounds per stage after a
+20-round warm-up.
+
+## Pipeline latency
+
+| Stage | p50 | p95 | p99 | max |
+|---|---|---|---|---|
+| scan | 1 µs | 2 µs | 4 µs | 670 µs |
+| scan + normalize | 2 µs | 3 µs | 5 µs | 356 µs |
+| … + parse | 2 µs | 6 µs | 13 µs | 553 µs |
+| … + validate | 2 µs | 6 µs | 9 µs | 351 µs |
+| **full compile** | **3 µs** | **8 µs** | **14 µs** | 1.23 ms |
+| emit only (from parsed) | 3 µs | 6 µs | 11 µs | 611 µs |
+| KaTeX render (uncached) | 30 µs | 95 µs | 179 µs | 599 µs |
+| Web Worker round trip | 36 µs | 62 µs | 128 µs | 67 ms |
+
+The `max` column is garbage collection and JIT deoptimisation, not a slow path
+in the compiler — it appears in every row including `scan`, which does almost
+nothing.
+
+## Against the target
+
+The brief asked for under **30 ms** from keystroke to rendered output. The
+compiler is at **8 µs p95** — roughly 3,700× under budget. Even including an
+uncached KaTeX render, the whole path is ~100 µs, still 300× under.
+
+Typing the reference expression one character at a time:
+
+```
+3,200 keystrokes in 27 ms total
+per keystroke — p50 7 µs, p95 15 µs, max 436 µs
+```
+
+Every prefix compiles. There is no debounce anywhere in the render path.
+
+## The Web Worker decision
+
+The plan reserved the right to move compilation off the main thread if it proved
+too slow. It measured the cost of doing so first:
+
+```
+full compile      p95    8 µs
+worker round trip p50   36 µs
+```
+
+**A `postMessage` round trip costs ~4× more than the entire compile.** Moving
+compilation into a worker could not make the editor faster — it could only add
+latency, while introducing a second code path, an async boundary in the render
+loop, and structured-clone costs on every result.
+
+So there is no worker, and the benchmark that says so is committed and rerunnable.
+If the language ever grows a stage that changes the arithmetic, the same command
+will say so. ([ADR-0003](adr/0003-no-worker.md))
+
+This is the one place the plan explicitly deferred to measurement, and the
+measurement came back the opposite way from the usual intuition. Worth stating
+plainly: *the common advice to offload work to a worker is wrong at this scale.*
+Below roughly 30 µs of work, the transport dominates.
+
+## Where the time actually goes
+
+KaTeX is the expensive stage — 30 µs p50, an order of magnitude more than the
+whole compiler. Two caches address it:
+
+- **Render cache** keyed on the *emitted LaTeX*, not the source. Most keystrokes
+  change the source without changing the output (whitespace, a synonym, a word
+  still being typed), so those become a map lookup instead of a re-render.
+- **Line cache** keyed on line content, so a keystroke recompiles one line
+  regardless of document length.
+
+Both are bounded (200 and 500 entries) and evict oldest-first, which for typing
+is also least-recently-used.
+
+Honest framing: at 8 µs per compile, a 100-line document would recompile fully
+in under a millisecond without the line cache. It is not what makes the editor
+fast — it is what keeps it fast as documents grow past what anyone has currently
+tried.
+
+## Memory
+
+```
+Heap retained by 2,620 compile results: 3,254 KB
+  ≈ 1.24 KB per compiled expression
+```
+
+An expression retains its AST, token stream, diagnostics and LaTeX for about
+1.2 KB. A 500-line document with everything cached is well under a megabyte.
+
+*Measurement note:* this needs `--expose-gc` (the `npm run bench` script passes
+it) and several drain passes. An earlier version called `gc()` once and reported
+a **negative** retained size, because one call is a hint rather than a command
+and left a partial heap behind. A negative number is at least obviously wrong;
+the more dangerous failure would have been a plausible one.
+
+## Bundle size
+
+```
+dist/assets/index.js    860 kB   (268 kB gzipped)
+dist/assets/index.css    41 kB   ( 11 kB gzipped)
+KaTeX fonts             ~1.1 MB  (woff2/woff/ttf, loaded on demand by the browser)
+```
+
+Honest assessment: **the JavaScript bundle is larger than it should be.** KaTeX
+and CodeMirror together account for the bulk of it. The compiler itself is a
+small fraction — `src/core` is a few tens of kilobytes.
+
+This has not been optimised, and it is the clearest remaining performance gap.
+Route-splitting KaTeX behind a dynamic import so the editor becomes interactive
+before the renderer loads is the obvious first move; see
+[ROADMAP.md](ROADMAP.md). Nothing in the current architecture prevents it.
+
+## Reproducing
+
+```bash
+npm run bench                 # deterministic seed
+FUZZ_SEED=random npm test     # explore new fuzz inputs
+```
+
+The fuzz suite is seeded by default so a failure is reproducible and CI does not
+go red for reasons nobody can re-create. `FUZZ_SEED=random` explores further —
+worth doing after grammar changes, since new seeds are how the
+double-superscript and `\operatorname` bugs were found in the first place.

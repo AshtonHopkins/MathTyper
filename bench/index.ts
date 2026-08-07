@@ -9,6 +9,7 @@ import { parse } from '../src/core/parser/parser.ts';
 import { validate } from '../src/core/validator/validate.ts';
 import { toLatex } from '../src/core/latex/emit.ts';
 import { compile } from '../src/core/pipeline/compile.ts';
+import type { CompileResult } from '../src/core/pipeline/compile.ts';
 import { CORPUS } from '../tests/corpus.ts';
 
 /**
@@ -169,12 +170,42 @@ async function main(): Promise<void> {
   say();
 
   // Memory held by a realistic working set of parsed documents.
-  if (globalThis.gc) globalThis.gc();
-  const before = process.memoryUsage().heapUsed;
-  const retained = INPUTS.map((s) => compile(s));
-  const after = process.memoryUsage().heapUsed;
-  say(`Heap for ${retained.length} retained compile results: ${((after - before) / 1024).toFixed(0)} KB`);
-  say(`  ≈ ${((after - before) / 1024 / retained.length).toFixed(1)} KB per expression`);
+  //
+  // Without --expose-gc this is not measurable: a collection landing between
+  // the two samples produces a negative delta, which is worse than no number
+  // at all. Report the limitation rather than a figure that happens to look
+  // plausible.
+  const gc = globalThis.gc;
+  if (typeof gc === 'function') {
+    // `gc()` is a hint, not a command — a single call often leaves a partial
+    // heap behind, which made an earlier version of this benchmark report a
+    // *negative* retained size. Draining repeatedly gives a stable baseline,
+    // and holding 20 copies of the corpus lifts the signal clear of the noise.
+    const drain = (): void => {
+      for (let i = 0; i < 4; i++) gc();
+    };
+
+    const COPIES = 20;
+    drain();
+    const before = process.memoryUsage().heapUsed;
+
+    const retained: CompileResult[][] = [];
+    for (let copy = 0; copy < COPIES; copy++) {
+      retained.push(INPUTS.map((s) => compile(s)));
+    }
+
+    drain();
+    const after = process.memoryUsage().heapUsed;
+    const total = retained.length * (retained[0]?.length ?? 0);
+    const bytesEach = (after - before) / Math.max(1, total);
+
+    say(`Heap retained by ${total} compile results: ${((after - before) / 1024).toFixed(0)} KB`);
+    say(`  ≈ ${(bytesEach / 1024).toFixed(2)} KB per compiled expression`);
+    // Referenced after the measurement so the optimiser cannot drop it.
+    if (retained.length === 0) say('unreachable');
+  } else {
+    say('Heap: not measured (run `npm run bench`, which passes --expose-gc).');
+  }
   say();
 
   // --- The decision -------------------------------------------------------

@@ -42,6 +42,20 @@ const SHOTS = [
     theme: 'dark',
     source: 'matrix [1, 2; 3, 4] times vector [x, y]',
   },
+  {
+    name: 'suggestions',
+    theme: 'dark',
+    source: 'intergal from zerro to infinnity of x squarred dx',
+  },
+  {
+    name: 'multiline',
+    theme: 'light',
+    source: [
+      'e to the i pi plus 1 equals 0',
+      'sum from i equals 1 to n of i equals fraction n times (n plus 1) over 2',
+      'for all epsilon > 0 there exists delta > 0',
+    ].join('\n'),
+  },
 ];
 
 async function main(): Promise<void> {
@@ -68,8 +82,9 @@ async function main(): Promise<void> {
     const page = await context.newPage();
     await page.goto(BASE, { waitUntil: 'load' });
     await page.waitForSelector('.mt-sheet .katex', { timeout: 15_000 });
-    // Let webfonts settle so the type in the capture matches the type on screen.
-    await page.waitForTimeout(400);
+    // Long enough for webfonts to settle *and* for the suggestion debounce
+    // (600 ms) to elapse, so a capture never shows a half-populated panel.
+    await page.waitForTimeout(1400);
     await page.screenshot({ path: `${OUT}${shot.name}.png` });
     console.log(`captured ${shot.name}.png`);
     await context.close();

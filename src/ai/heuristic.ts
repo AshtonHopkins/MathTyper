@@ -24,13 +24,38 @@ export class HeuristicProvider implements AiProvider {
     const suggestions: Suggestion[] = [];
     const seen = new Set<string>();
 
+    // With several typos on one line, offering them one at a time means the
+    // user applies a fix, re-reads, and applies another. The combined repair
+    // is almost always what they want, so it leads — the individual fixes stay
+    // below for when only one of them is actually wanted.
+    if (request.unknownWords.length > 1) {
+      let combined = request.source;
+      const changed: string[] = [];
+      for (const word of request.unknownWords) {
+        const best = nearestWords(word.toLowerCase(), 1)[0];
+        if (!best) continue;
+        const next = replaceWord(combined, word, best.word);
+        if (next === combined) continue;
+        combined = next;
+        changed.push(`“${word}” → “${best.word}”`);
+      }
+      if (changed.length > 1) {
+        seen.add(combined);
+        suggestions.push({
+          id: 'heuristic-all',
+          replacement: combined,
+          label: `Fix all ${changed.length} words`,
+          rationale: changed.join(', '),
+          confidence: 0.99,
+          origin: 'heuristic',
+        });
+      }
+    }
+
     for (const word of request.unknownWords) {
       const lower = word.toLowerCase();
       for (const match of nearestWords(lower, 2)) {
-        const replacement = request.source.replace(
-          new RegExp(`\\b${escapeRegExp(word)}\\b`, 'i'),
-          match.word,
-        );
+        const replacement = replaceWord(request.source, word, match.word);
         if (replacement === request.source || seen.has(replacement)) continue;
         seen.add(replacement);
 
@@ -73,3 +98,7 @@ export class HeuristicProvider implements AiProvider {
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Replaces the first whole-word occurrence of `word`, leaving the rest verbatim. */
+const replaceWord = (source: string, word: string, replacement: string): string =>
+  source.replace(new RegExp(`\\b${escapeRegExp(word)}\\b`, 'i'), replacement);
