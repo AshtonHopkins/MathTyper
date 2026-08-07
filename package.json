@@ -17,6 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node --expose-gc --import tsx bench/index.ts",
+    "eval": "tsx tools/eval/run.ts",
+    "eval:verify": "tsx tools/eval/verify-gold.ts && tsx tools/eval/selfcheck.ts",
     "e2e": "playwright test",
     "proxy": "node tools/proxy/server.mjs"
   },

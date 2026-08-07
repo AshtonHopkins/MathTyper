@@ -234,6 +234,36 @@ export const CORPUS: readonly CorpusEntry[] = [
   { input: 'x ≤ y', latex: 'x \\leq y' },
   { input: '∫ x dx', latex: '\\int x\\,dx' },
   { input: 'x ∈ ℝ', latex: 'x \\in \\mathbb{R}' },
+
+  // --- phrasings that already work, pinned so they keep working --------------
+  //
+  // These were authored as evaluation cases on the assumption that they failed.
+  // They did not: `tools/eval/selfcheck.ts` found 18 of 140 already producing
+  // the correct reading, which says the lexicon reaches further than its own
+  // documentation suggests. Repair cases they are not — regression coverage
+  // they very much are, since nothing else pinned them.
+  { input: 'the root of x', latex: '\\sqrt{x}' },
+  { input: 'the summation from i equals 1 to n of i', latex: '\\sum_{i = 1}^n i' },
+  { input: 'x squared multiplied by y', latex: 'x^2 \\times y' },
+  { input: 'x squared over y squared', latex: '\\frac{x^2}{y^2}' },
+  { input: 'one divided by x squared', latex: '\\frac{1}{x^2}' },
+  { input: 'A is a subset of B', latex: 'A \\subseteq B' },
+  { input: 'the n choose k', latex: '\\binom{n}{k}' },
+  { input: 'e raised to the x', latex: 'e^x' },
+  { input: 'the limit of f as x approaches a', latex: '\\lim_{x \\to a} f' },
+  {
+    input: 'square root x plus 1',
+    latex: '\\sqrt{x} + 1',
+    note: 'The "of" is optional; extent stays narrow either way.',
+  },
+  { input: 'absolute value x', latex: '\\left\\lvert x\\right\\rvert' },
+  { input: 'probability A given B', latex: 'P\\left(A \\mid B\\right)' },
+  { input: 'the square root of two', latex: '\\sqrt{2}' },
+  { input: '\\alpha + \\beta', latex: '\\alpha + \\beta', note: 'Raw LaTeX for Greek, mixed with a parsed operator.' },
+  { input: '|x|', latex: '\\left\\lvert x\\right\\rvert' },
+  { input: 'lim as n goes to inf of 1 over n', latex: '\\lim_{n \\to \\infty} \\frac{1}{n}' },
+  { input: 'sum from i=1 to n of i', latex: '\\sum_{i = 1}^n i', note: 'Symbolic "=" in a bound, not just the word.' },
+  { input: 'det A', latex: '\\det A' },
 ];
 
 /**
