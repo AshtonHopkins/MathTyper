@@ -7,6 +7,8 @@ interface StatusBarProps {
   readonly diagnostics: readonly Diagnostic[];
   readonly ambiguities: number;
   readonly partial: boolean;
+  readonly cacheHits: number;
+  readonly lines: number;
 }
 
 /**
@@ -24,6 +26,8 @@ export function StatusBar({
   diagnostics,
   ambiguities,
   partial,
+  cacheHits,
+  lines,
 }: StatusBarProps): React.JSX.Element {
   const errors = diagnostics.filter((d) => d.severity === 'error').length;
   const warnings = diagnostics.filter((d) => d.severity === 'warning').length;
@@ -44,6 +48,13 @@ export function StatusBar({
       {warnings > 0 && <span className="mt-status-warn">{plural(warnings, 'warning')}</span>}
       {ambiguities > 0 && (
         <span className="mt-status-warn">{plural(ambiguities, 'interpretation')} to confirm</span>
+      )}
+      {/* Only meaningful once the document is long enough for incrementality
+          to be doing work; on one line it would just be noise. */}
+      {lines > 1 && (
+        <span>
+          {lines} lines · {cacheHits} cached
+        </span>
       )}
       <span className="mt-status-spacer" />
       <span>deterministic · no network</span>

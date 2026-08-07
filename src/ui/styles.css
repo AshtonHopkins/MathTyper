@@ -726,3 +726,62 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ========================================================================= */
+/* Multi-line documents                                                      */
+/* ========================================================================= */
+
+/*
+ * Each line of the document is its own expression, so the sheet stacks them
+ * the way a worked page does — one statement per line, aligned left when there
+ * are several, centred when there is only one.
+ */
+.mt-sheet-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+}
+
+.mt-sheet-lines > div {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.mt-sheet-lines:has(> :nth-child(2)) {
+  align-items: flex-start;
+}
+
+.mt-sheet-lines:has(> :nth-child(2)) .katex {
+  font-size: 1.45rem;
+}
+
+/* --- Recent --------------------------------------------------------------- */
+
+.mt-history {
+  gap: 0.125rem;
+}
+
+.mt-history-item {
+  font: inherit;
+  font-family: var(--mt-mono);
+  font-size: 0.75rem;
+  color: var(--mt-text-muted);
+  background: transparent;
+  border: none;
+  border-left: 2px solid var(--mt-rule);
+  border-radius: 0;
+  padding: 0.25rem 0.5rem;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 120ms, border-color 120ms;
+}
+
+.mt-history-item:hover {
+  color: var(--mt-text);
+  border-left-color: var(--mt-blue);
+}

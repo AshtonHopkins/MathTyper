@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import type { AmbiguityRecord } from '../../core/ambiguity/types.ts';
+import type { CompiledLine } from '../../core/pipeline/document.ts';
 import { compileWithChoice } from '../../core/pipeline/compile.ts';
 import { renderMath } from '../../render/katex.ts';
 
 interface InterpretationsProps {
   readonly records: readonly AmbiguityRecord[];
-  readonly source: string;
+  readonly lines: readonly CompiledLine[];
   readonly resolutions: ReadonlyMap<string, string>;
   onResolve(signature: string, choiceId: string): void;
 }
@@ -27,11 +28,22 @@ interface InterpretationsProps {
  */
 export function Interpretations({
   records,
-  source,
+  lines,
   resolutions,
   onResolve,
 }: InterpretationsProps): React.JSX.Element | null {
   if (records.length === 0) return null;
+
+  /**
+   * An ambiguity belongs to one line, and previews must be compiled against
+   * that line alone — compiling the whole document as a single expression
+   * would produce a preview of something the user never wrote.
+   */
+  const lineFor = (record: AmbiguityRecord): CompiledLine | undefined =>
+    lines.find(
+      (line) =>
+        record.span.start >= line.offset && record.span.start <= line.offset + line.source.length,
+    );
 
   return (
     <>
@@ -40,16 +52,20 @@ export function Interpretations({
         <span className="mt-label-count">{records.length}</span>
       </h2>
       <ul className="mt-list">
-        {records.map((record) => (
-          <li key={record.signature}>
-            <AmbiguityCard
-              record={record}
-              source={source}
-              resolutions={resolutions}
-              onResolve={onResolve}
-            />
-          </li>
-        ))}
+        {records.map((record) => {
+          const line = lineFor(record);
+          if (!line) return null;
+          return (
+            <li key={record.signature}>
+              <AmbiguityCard
+                record={record}
+                line={line}
+                resolutions={resolutions}
+                onResolve={onResolve}
+              />
+            </li>
+          );
+        })}
       </ul>
     </>
   );
@@ -57,25 +73,29 @@ export function Interpretations({
 
 function AmbiguityCard({
   record,
-  source,
+  line,
   resolutions,
   onResolve,
 }: {
   record: AmbiguityRecord;
-  source: string;
+  line: CompiledLine;
   resolutions: ReadonlyMap<string, string>;
   onResolve(signature: string, choiceId: string): void;
 }): React.JSX.Element {
   const previews = useMemo(
     () =>
       record.choices.map((choice) => {
-        const compiled = compileWithChoice(source, record.signature, choice.id, { resolutions });
+        const compiled = compileWithChoice(line.source, record.signature, choice.id, {
+          resolutions,
+        });
         return { choice, html: renderMath(compiled.latex, false).html };
       }),
-    [record, source, resolutions],
+    [record, line.source, resolutions],
   );
 
-  const excerpt = source.slice(record.span.start, record.span.end).trim();
+  const excerpt = line.source
+    .slice(record.span.start - line.offset, record.span.end - line.offset)
+    .trim();
 
   return (
     <div className="mt-amb">

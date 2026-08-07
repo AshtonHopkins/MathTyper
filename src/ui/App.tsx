@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { compile } from '../core/pipeline/compile.ts';
-import type { CompileResult } from '../core/pipeline/compile.ts';
+import { DocumentCompiler } from '../core/pipeline/document.ts';
+import type { DocumentResult } from '../core/pipeline/document.ts';
 import { countNodes } from '../core/ast/visitor.ts';
 import { MathEditor } from '../editor/MathEditor.tsx';
 import { STARTER_EXAMPLES } from '../editor/completions.ts';
@@ -9,8 +9,10 @@ import { IssueList } from './components/IssueList.tsx';
 import { Interpretations } from './components/Interpretations.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { Toolbar } from './components/Toolbar.tsx';
+import { HistoryPanel } from './components/HistoryPanel.tsx';
 import {
   loadDocument,
+  loadHistory,
   loadResolutions,
   loadTheme,
   pushHistory,
@@ -18,7 +20,7 @@ import {
   saveResolutions,
   saveTheme,
 } from './storage.ts';
-import type { Theme } from './storage.ts';
+import type { HistoryEntry, Theme } from './storage.ts';
 
 const DEFAULT_SOURCE = 'integral from zero to infinity of x squared e to the minus x dx';
 
@@ -27,19 +29,25 @@ export function App(): React.JSX.Element {
   const [source, setSource] = useState(initialDoc);
   const [resolutions, setResolutions] = useState<Map<string, string>>(() => loadResolutions());
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
+  const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
   const [replaceWith, setReplaceWith] = useState<{ source: string; nonce: number }>();
   const nonce = useRef(0);
 
+  // One compiler instance for the session, so its per-line cache survives
+  // across renders. Recreating it on every render would throw the cache away
+  // and defeat the point.
+  const compiler = useRef<DocumentCompiler>(null);
+  compiler.current ??= new DocumentCompiler();
+
   /**
-   * The whole compile, synchronously, on every keystroke.
+   * The whole document, compiled synchronously on every keystroke.
    *
-   * There is no debounce and no worker. The pipeline runs in well under a
-   * millisecond on realistic input (see docs/PERFORMANCE.md), so deferring the
-   * work could only make the preview later than it needs to be. `useMemo` keeps
-   * it from re-running when an unrelated piece of state changes.
+   * No debounce and no worker. A full compile is ~9 µs and a worker round trip
+   * is ~35 µs, so deferring the work could only make the preview later than it
+   * needs to be — the measurement is in docs/PERFORMANCE.md.
    */
-  const result: CompileResult = useMemo(
-    () => compile(source, { resolutions }),
+  const result: DocumentResult = useMemo(
+    () => (compiler.current as DocumentCompiler).compile(source, resolutions),
     [source, resolutions],
   );
 
@@ -57,13 +65,15 @@ export function App(): React.JSX.Element {
 
   // Record complete expressions only. A partial tree is a keystroke, not a
   // result worth remembering.
+  const joinedLatex = useMemo(() => result.latexLines.join('\n'), [result.latexLines]);
+
   useEffect(() => {
     if (result.partial || source.trim().length === 0) return;
     const timer = setTimeout(() => {
-      pushHistory({ source, latex: result.latex, at: Date.now() });
+      setHistory(pushHistory({ source, latex: joinedLatex, at: Date.now() }));
     }, 1500);
     return () => clearTimeout(timer);
-  }, [source, result.partial, result.latex]);
+  }, [source, result.partial, joinedLatex]);
 
   const resolve = useCallback((signature: string, choiceId: string) => {
     setResolutions((previous) => {
@@ -74,10 +84,10 @@ export function App(): React.JSX.Element {
     });
   }, []);
 
-  const loadExample = useCallback((example: string) => {
+  const replaceDocument = useCallback((next: string) => {
     nonce.current += 1;
-    setSource(example);
-    setReplaceWith({ source: example, nonce: nonce.current });
+    setSource(next);
+    setReplaceWith({ source: next, nonce: nonce.current });
   }, []);
 
   const annotations = useMemo(
@@ -99,6 +109,11 @@ export function App(): React.JSX.Element {
     [result.ambiguities],
   );
 
+  const nodeCount = useMemo(
+    () => result.lines.reduce((total, line) => total + countNodes(line.result.ast), 0),
+    [result.lines],
+  );
+
   return (
     <div className="mt-app">
       <header className="mt-titlebar">
@@ -107,7 +122,7 @@ export function App(): React.JSX.Element {
         </h1>
         <span className="mt-tagline">Write mathematics in English. Get LaTeX.</span>
         <Toolbar
-          latex={result.latex}
+          latex={joinedLatex}
           source={source}
           theme={theme}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -116,7 +131,12 @@ export function App(): React.JSX.Element {
 
       <main className="mt-main">
         <section className="mt-pane mt-pane--source" aria-label="Source">
-          <h2 className="mt-label">Source</h2>
+          <h2 className="mt-label">
+            Source
+            {result.lines.length > 1 && (
+              <span className="mt-label-count">{result.lines.length} lines</span>
+            )}
+          </h2>
           <div className="mt-editor-wrap">
             <MathEditor
               initialDoc={initialDoc}
@@ -130,7 +150,7 @@ export function App(): React.JSX.Element {
           <div className="mt-panels">
             <Interpretations
               records={unresolved}
-              source={source}
+              lines={result.lines}
               resolutions={resolutions}
               onResolve={resolve}
             />
@@ -143,12 +163,14 @@ export function App(): React.JSX.Element {
                   key={example.label}
                   type="button"
                   className="mt-example"
-                  onClick={() => loadExample(example.source)}
+                  onClick={() => replaceDocument(example.source)}
                 >
                   {example.label}
                 </button>
               ))}
             </div>
+
+            <HistoryPanel entries={history} onPick={replaceDocument} />
           </div>
         </section>
 
@@ -156,17 +178,17 @@ export function App(): React.JSX.Element {
           <div className="mt-output-inner">
             <h2 className="mt-label">Rendered</h2>
             <div className="mt-sheet-frame">
-              <MathSheet latex={result.latex} empty={source.trim().length === 0} />
+              <MathSheet latexLines={result.latexLines} />
             </div>
 
             <h2 className="mt-label">
               LaTeX
-              <span className="mt-label-count">{result.latex.length} chars</span>
+              <span className="mt-label-count">{joinedLatex.length} chars</span>
             </h2>
             <div className="mt-latex-frame">
               <pre className="mt-latex">
-                {result.latex.length > 0 ? (
-                  result.latex
+                {joinedLatex.length > 0 ? (
+                  joinedLatex
                 ) : (
                   <span className="mt-latex-empty">Nothing to show yet.</span>
                 )}
@@ -178,11 +200,13 @@ export function App(): React.JSX.Element {
 
       <StatusBar
         elapsedMs={result.elapsedMs}
-        nodes={countNodes(result.ast)}
-        tokens={result.tokens.length - 1}
+        nodes={nodeCount}
+        tokens={result.tokens.length}
         diagnostics={result.diagnostics}
         ambiguities={unresolved.length}
         partial={result.partial}
+        cacheHits={result.cacheHits}
+        lines={result.lines.length}
       />
     </div>
   );
