@@ -133,13 +133,15 @@ const proseBlock = (
   classification: Classification,
   pinned: boolean,
 ): ProseBlock => {
+  // Offsets stay relative to `text`, not to `source`. The renderer and the
+  // exporter both slice `text`, so shifting these to source coordinates would
+  // misalign every inline span by the width of a stripped `> ` marker.
   const text = source.replace(FORCE_PROSE, '');
-  const shift = source.length - text.length;
   return {
     ...base,
     kind: 'Prose',
     text,
-    inline: inlineMath(text).map((m) => ({ ...m, start: m.start + shift, end: m.end + shift })),
+    inline: inlineMath(text),
     classification,
     pinned,
   };

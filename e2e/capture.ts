@@ -56,6 +56,36 @@ const SHOTS = [
       'for all epsilon > 0 there exists delta > 0',
     ].join('\n'),
   },
+  {
+    name: 'document',
+    theme: 'light',
+    source: [
+      '# The Gaussian integral',
+      '',
+      '> We evaluate the integral over the whole real line, where $a > 0$ is fixed.',
+      '',
+      'integral from minus infinity to infinity of e to the minus a x squared dx',
+      '',
+      '> Squaring and changing to polar coordinates gives the result.',
+      '',
+      'square root of (pi over a)',
+    ].join('\n'),
+  },
+  {
+    name: 'document-dark',
+    theme: 'dark',
+    source: [
+      '# Convergence',
+      '',
+      '> Let f be continuous on the interval $[0, 1]$. Then the following holds.',
+      '',
+      'limit as n approaches infinity of sum from i equals 1 to n of f of (i over n) times 1 over n',
+      '',
+      '> This is the Riemann sum, and it converges to the integral below.',
+      '',
+      'integral from 0 to 1 of f of x dx',
+    ].join('\n'),
+  },
 ];
 
 async function main(): Promise<void> {

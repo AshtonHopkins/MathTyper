@@ -3,11 +3,19 @@
 Write mathematics in plain English. Get valid LaTeX, live.
 
 ```
+# Convergence
+
+Let f be a continuous function on the interval
+
 integral from zero to infinity of x squared e to the minus x dx
 ```
 
 ```latex
-\int_0^\infty x^2 e^{-x}\,dx
+\section{Convergence}
+Let $f$ be a continuous function on the interval $[0,1]$
+\[
+  \int_0^\infty x^2 e^{-x}\,dx
+\]
 ```
 
 ![The editor, dark theme](docs/images/editor-dark.png)
@@ -27,37 +35,64 @@ That is the whole design premise, and everything else follows from it:
 | | |
 |---|---|
 | **Fast** | Full compile p95 **8 µs**. The target was 30 ms. Typing the reference expression character by character — 3,200 keystrokes — takes 27 ms in total. |
-| **Offline** | No network. No API key. No account. The compiler never calls anything. |
+| **Local** | No network, no API key, no account, no telemetry. A 5.2 MB binary in 33 MB of memory. |
+| **Documents, not just expressions** | Headings, prose and mathematics on one page, exported as a real `.tex` file. |
 | **Honest about ambiguity** | `sin x squared` has two readings. It shows you both, rendered, and remembers which you picked. |
 | **Never breaks** | Half-typed input still renders. `integral from` produces `\int_\square^\square \square`, not an error. |
 
-AI is present but deliberately marginal: it suggests repairs for input the
-parser could not read, always as *rewritten English* that goes back through the
-same compiler. It is off the render path, optional, and offline by default.
+Interpretation is a **ladder** — deterministic compile, then typo repair, then
+retrieval from your own past corrections — and every rung is measured against a
+hand-written set of 122 real failures. A suggestion is always *rewritten English*
+that goes back through the same compiler, never LaTeX, and never applied without
+you accepting it. See [ADR-0006](docs/adr/0006-interpretation-ladder.md).
 
 ---
 
 ## Run it
 
-Requires Node 20+.
+**Desktop** — requires Node 20+ and a [Rust toolchain](https://rustup.rs).
 
 ```bash
 git clone <this repo>
 cd MathTyper
 npm install
-npm run dev          # http://localhost:5173
+npm run tauri:dev      # native window, hot reload
+npm run tauri:build    # installer into src-tauri/target/release/bundle/
 ```
 
-That is the whole setup. No API key, no services, no configuration.
+**In a browser** — Node 20+ only, no Rust. Everything works except native file
+open/save.
+
+```bash
+npm run dev            # http://localhost:5173
+```
+
+Either way there is no API key, no service and no configuration.
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Dev server with hot reload |
-| `npm run build` | Production bundle into `dist/` |
-| `npm test` | 400 unit, golden-corpus, property, fuzz and architecture tests |
-| `npm run e2e` | 11 Playwright tests against the production build |
+| `npm run tauri:dev` | Desktop app with hot reload |
+| `npm run tauri:build` | Platform installer |
+| `npm run dev` | Browser dev server |
+| `npm test` | 523 unit, golden-corpus, property, fuzz and architecture tests |
+| `npm run e2e` | 18 Playwright tests against the production build |
+| `npm run eval` | Measures repair accuracy against the 122-case evaluation set |
 | `npm run bench` | Re-runs the performance measurements below |
 | `npm run typecheck` / `npm run lint` | Strict TypeScript, ESLint with the layering rule |
+
+### Writing a document
+
+| You type | You get |
+|---|---|
+| `# Heading` | A section |
+| A sentence | A paragraph, with any `$x$` typeset inline |
+| An expression | Display mathematics |
+| `> …` / `$ …` | Forces a line to prose / mathematics |
+
+Prose and mathematics are told apart automatically — 100% on both the 149-entry
+corpus and the prose set, with **zero** sentences read as mathematics. When it is
+unsure it marks the line, and one click on any block changes its mind for good.
+See [ADR-0007](docs/adr/0007-document-mode.md).
 | `npm run proxy` | Optional AI key proxy — see [AI](#ai-optional) |
 
 ---
@@ -140,22 +175,47 @@ could only add latency. The full reasoning is in
 
 ---
 
-## AI (optional)
+## When it does not understand you
 
-Repair suggestions for input the compiler could not read. Two providers:
+Repair runs as a **ladder**, cheapest first, each rung answering before the next
+is asked:
 
-- **Offline** (default, always on) — nearest-match against the language's own
-  vocabulary. No key, no network, sub-millisecond.
-- **Claude** (optional) — runs only if you start the proxy.
+| Rung | What it does | Cost |
+|---|---|---|
+| ① compile | The deterministic pipeline | ~8 µs |
+| ② typo repair | Nearest-match against the language's own vocabulary | microseconds, offline |
+| ③ retrieval | What *you* corrected last time, matched by pattern | microseconds, offline |
+| ④ model | Optional, only for what the rungs above could not answer | opt-in |
+| ⑤ verify | Every candidate is compiled; anything that fails to parse is discarded | ~8 µs each |
+| ⑥ you | Suggestions are offered, never applied | — |
 
 ![Repair suggestions](docs/images/suggestions.png)
+
+Measured against 122 hand-written real failures, with **zero** false alarms
+across all 149 corpus entries:
+
+| | |
+|---|---|
+| ② alone | 19.7% — and 85% of typos, which is its whole job |
+| ② + ③ | 24.6% |
+| ② + ③ + settled gate | **27.0%** |
+
+Rungs ② and ③ are complementary rather than competing: edit distance cannot move
+a word, so every retrieval gain lands in a category the matcher scores zero on.
+`npm run eval` reproduces the table.
+
+Rung ③ learns without being asked. When you fix a line yourself, the before/after
+pair is recorded **locally, permanently** — plain JSON under one key, no network
+code in the module, readable and deletable with your browser's own tools.
+
+Rung ④ is off unless you start the proxy:
 
 ```bash
 ANTHROPIC_API_KEY=sk-ant-... npm run proxy   # in a second terminal
 ```
 
-The key stays in the proxy and never reaches the browser bundle. Three rules
-constrain this layer, and they are enforced in code, not just documented:
+The key stays in the proxy and never reaches the bundle. Three rules constrain
+this layer, enforced in code rather than merely documented:
 
 1. **AI never produces LaTeX.** Suggestions are rewritten *English* that goes
    back through the same compiler. A reply containing a backslash is discarded.
@@ -178,6 +238,10 @@ constrain this layer, and they are enforced in code, not just documented:
 | [CONTRIBUTING.md](docs/CONTRIBUTING.md) | Adding notation, running the suite |
 | [DEMO.md](docs/DEMO.md) | A five-minute walkthrough |
 | [adr/](docs/adr/) | Architecture decision records |
+
+The two that explain the current design: [ADR-0006 — interpretation is a ladder,
+and the model is its last rung](docs/adr/0006-interpretation-ladder.md), and
+[ADR-0007 — prose and mathematics are told apart lexically](docs/adr/0007-document-mode.md).
 
 ## Licence
 

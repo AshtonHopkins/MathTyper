@@ -5,10 +5,35 @@ would cost, because "would be nice" is not a plan.
 
 ## Next
 
-**Code-split KaTeX.** The single clearest gap. 268 kB gzipped, dominated by
-KaTeX and CodeMirror, none of it split. The editor could accept input before the
-renderer loads. Low risk, entirely mechanical, measurable win on first paint.
-See [PERFORMANCE.md](PERFORMANCE.md#bundle-size).
+**A LaTeX reader.** The highest-value item on this list, and it pays twice.
+
+As a feature it is the obvious missing door: paste the LaTeX you already have,
+keep editing it in English. As infrastructure it is worth more — `latexToAst`
+plus the existing `verbalize` direction turns any public LaTeX corpus into
+training data, which is the only credible answer to the fact that the 122-case
+evaluation set is one person's imagination rather than a user population.
+
+It also closes a measured gap directly: `latex-input` is one of three categories
+scoring **0%**, because `\int_0^1 x^2 dx` needs a reader that does not exist and
+no amount of tuning the current rungs reaches it.
+
+Cost is real — roughly 400 lines for the subset the AST already covers, and the
+subset is the whole point; it does not need to read all of LaTeX to be useful.
+
+**Grow the evaluation set from real use.** The local corpus records every
+correction a user makes. Turning that into a contributable, reviewable export —
+opt-in, pair by pair, off by default — replaces authored test data with observed
+data. Every interpretation number in this project carries a caveat until it does.
+See [LIMITATIONS.md](LIMITATIONS.md#interpretation-is-measured-and-the-number-is-not-flattering).
+
+**Build for macOS and Linux.** The Tauri targets are declared and have never
+been built. `window.print()` in particular is patchy on WebKitGTK, so PDF export
+may simply not work there. Needs CI runners more than it needs code.
+
+**Code-split KaTeX.** 271 kB gzipped, dominated by KaTeX and CodeMirror, none of
+it split. Less urgent now the app ships as a desktop binary reading from local
+disk, but it still costs parse time on every launch. Low risk, entirely
+mechanical. See [PERFORMANCE.md](PERFORMANCE.md#bundle-size).
 
 **Exercise the live Claude path.** The proxy is written and its shape follows
 the current Messages API, but the wire call has never run —

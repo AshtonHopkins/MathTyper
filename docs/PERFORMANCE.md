@@ -113,11 +113,38 @@ Route-splitting KaTeX behind a dynamic import so the editor becomes interactive
 before the renderer loads is the obvious first move; see
 [ROADMAP.md](ROADMAP.md). Nothing in the current architecture prevents it.
 
+## The desktop shell
+
+Measured on Windows 11, release build, 2026-08-08:
+
+| | |
+|---|---|
+| Binary | **5.2 MB** |
+| Installer (NSIS) | **3.0 MB** |
+| Working set, idle with a document loaded | **33.5 MB** |
+| First `cargo build --release` | 12 min 27 s |
+
+The bundle-size problem above is a browser problem, and shipping as a desktop app
+sidesteps most of it: the 271 kB of gzipped JavaScript is read from local disk
+rather than fetched, so it never costs a network round trip. It still costs parse
+time, and code-splitting KaTeX remains the right fix.
+
+For comparison, the same application under Electron would ship Chromium and Node
+— conventionally a ~150 MB installer and ~250 MB resident. Tauri uses the
+platform's own webview instead, which is where the ~50× difference comes from.
+That was the deciding argument for Tauri over Electron, against the real cost of
+adding Rust to the contributor toolchain.
+
+**Only Windows has been built.** macOS and Linux targets are declared and
+unexercised; see [LIMITATIONS.md](LIMITATIONS.md).
+
 ## Reproducing
 
 ```bash
 npm run bench                 # deterministic seed
+npm run eval                  # repair accuracy against the 122-case set
 FUZZ_SEED=random npm test     # explore new fuzz inputs
+npm run tauri:build           # binary and installer sizes
 ```
 
 The fuzz suite is seeded by default so a failure is reproducible and CI does not

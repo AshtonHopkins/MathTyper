@@ -18,9 +18,77 @@ default, so this is a gap in an optional feature rather than a broken core.
 **Playwright coverage is Chromium only.** Firefox and WebKit are configured out.
 The app uses no exotic APIs, but "should work" is not "does work".
 
+**The desktop build is verified on Windows only.** The binary compiles, launches,
+sets its window title through the IPC bridge, and runs in 33 MB — measured. macOS
+and Linux targets are declared in `tauri.conf.json` and have never been built,
+so the `dmg`, `appimage` and `deb` bundles are aspirational.
+
+**`exportPdf()` uses `window.print()`**, which is solid on WebView2 and WKWebView
+and patchy on WebKitGTK. Untested on Linux, where it may simply do nothing.
+
+**The native file layer has no end-to-end test.** Open, save, save-as and the
+dirty marker are exercised by hand, not by Playwright — driving a native file
+dialog needs a different harness than the browser suite. The browser fallback
+paths are covered; the desktop ones are not.
+
 **No mobile testing.** The layout is responsive and collapses to a single column
 under 900 px, but it has not been used on a real touch device. CodeMirror's
 mobile behaviour in particular is unverified.
+
+## Interpretation is measured, and the number is not flattering
+
+**73% of realistic failures are still not repaired.** Against 122 hand-written
+failing inputs, the full ladder recovers the gold reading in 33 of them — 27.0%.
+The measurement is in `npm run eval` and the set is in `tests/eval/cases.ts`.
+
+Where it stands by category, and the shape is the point:
+
+| | |
+|---|---|
+| typos | 85% — edit distance does its job |
+| reordering, preposition, dropped-word, phrasing | 13–33%, all of it from retrieval |
+| unknown vocabulary, abbreviation, half-remembered LaTeX | **0%** |
+
+The zeros are structural. `deriv of f wrt x` needs three substitutions from a
+vocabulary the app does not have; `\int_0^1 x^2 dx` needs a LaTeX reader that
+does not exist. No amount of tuning the current rungs reaches them.
+
+**22 of 122 failures still never reach the repair layer.** They parse cleanly
+into something wrong, so no diagnostic fires. Adding shattered-word detection
+took the gate's recall on misread input from 31% to 75% and the settled gate took
+gated cases from 32 to 22, but the residue is real: `x sq` is two letters and
+genuinely ambiguous, and half-remembered LaTeX does not shatter at all.
+
+**The evaluation set is authored, not harvested.** The failure *modes* come from
+probing the real compiler, but the individual phrasings are one person's
+imagination rather than a user population. Treat 27.0% as directional. The local
+corpus exists to replace it with real data; until it has, every interpretation
+number in this project carries that caveat.
+
+**Retrieval only knows what you have already corrected.** It starts empty and
+useless. The leave-one-out measurement seeds it with 121 unrelated corrections,
+which is pessimistic in one way — a real user repeats their own phrasings — and
+optimistic in another, since a real corpus will not be uniformly on-topic.
+
+## Document mode
+
+**77% on broken mathematics.** Correct expressions classify at 100% and prose at
+100% with zero sentences read as mathematics, but a line whose only mathematical
+word is the misspelled one — `x squarred` — has no operator left to count and
+falls to prose. The mitigation would be stickiness (a line that was mathematics
+stays mathematics while being edited) rather than a better lexical score. Not
+built.
+
+**Inline mathematics detection is deliberately timid.** Only `$…$`, simple
+relations like `x > 0`, and bracketed pairs like `[0, 1]` are found inside a
+sentence. `Let f be continuous` leaves `f` as prose. A false positive italicises
+a word mid-sentence for no reason, so the threshold is set to miss rather than
+over-reach.
+
+**Nested structure is not modelled.** No lists, no tables, no theorem
+environments, no figures, no citations, no cross-references. A `Block` union
+exists and an `Environment` arm is declared, but only headings, prose and display
+mathematics are implemented.
 
 ## Language gaps
 
@@ -29,6 +97,12 @@ notation in the brief, but mathematical English is unbounded. Anything outside
 the lexicon degrades to a product of single-letter variables — visible and
 non-destructive, but not what you meant. Adding a phrase is a one-line change;
 that is the mitigation, not a fix.
+
+**91 words exist only inside a phrase.** `square` is meaningful in `square root
+of` and meaningless alone, and until this phase the app treated it as known
+vocabulary while silently parsing it as `s·q·u·a·r·e`. That specific failure is
+now detected, but the underlying asymmetry remains: the lexicon has no notion of
+a word being valid only in context.
 
 **Multi-character variable names need quoting.** `xy` is x·y, because that is
 what it means on paper. A variable actually named `xy` requires `"xy"`. This is

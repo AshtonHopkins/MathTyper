@@ -180,6 +180,29 @@ describe('inline mathematics inside prose', () => {
   it('stays quiet on ordinary sentences', () => {
     expect(inlineMath('We now prove the theorem by induction')).toEqual([]);
   });
+
+  /**
+   * Offsets are relative to the block's `text`, which has any `> ` marker
+   * stripped — not to the original source line. Both the renderer and the
+   * exporter slice `text`, so shifting these into source coordinates misaligned
+   * every inline span by the width of the marker. The tests passed anyway,
+   * because nothing asserted that a span actually points at its own mathematics.
+   */
+  it('indexes inline spans against the stripped text, not the raw line', () => {
+    const block = blocksOf('> Let $x sub 1$ be the first term')[0]!;
+    expect(block.kind).toBe('Prose');
+    if (block.kind !== 'Prose') return;
+
+    const span = block.inline[0];
+    expect(span).toBeDefined();
+    expect(block.text.slice(span!.start, span!.end)).toBe('$x sub 1$');
+  });
+
+  it('keeps the surrounding words intact around an inline span', () => {
+    const source = '> Let $x$ be given';
+    const tex = blocksToTex(blocksOf(source), source);
+    expect(tex).toContain('Let $x$ be given');
+  });
 });
 
 describe('LaTeX export', () => {
