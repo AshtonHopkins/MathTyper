@@ -82,6 +82,25 @@ test('lets the user overrule the classifier, and remembers it', async ({ page })
   await expect(page.locator('.mt-doc-prose')).toBeVisible();
 });
 
+test('lets the user take back a choice they made by mistake', async ({ page }) => {
+  await typeDocument(page, ['x squared plus 1']);
+  await page.locator('.mt-doc-math').hover();
+  await page.getByRole('button', { name: 'Treat this line as prose' }).click();
+  await expect(page.locator('.mt-doc-prose')).toBeVisible();
+
+  // The panel appears only once there is something in it, and starts collapsed
+  // because it is for repair rather than routine use.
+  const disclosure = page.getByRole('button', { name: /Your choices/ });
+  await expect(disclosure).toBeVisible();
+  await disclosure.click();
+
+  await page.getByRole('button', { name: /^Forget the choice for/ }).click();
+
+  // Back to mathematics, and the panel is gone because nothing is recorded.
+  await expect(page.locator('.mt-doc-math')).toBeVisible();
+  await expect(disclosure).toHaveCount(0);
+});
+
 test('honours explicit markers', async ({ page }) => {
   await typeDocument(page, ['> x squared plus 1']);
   await expect(page.locator('.mt-doc-prose')).toBeVisible();

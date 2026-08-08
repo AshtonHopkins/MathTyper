@@ -8,6 +8,7 @@ import { DocumentSheet } from './components/DocumentSheet.tsx';
 import { summarise } from '../core/document/export.ts';
 import { IssueList } from './components/IssueList.tsx';
 import { Interpretations } from './components/Interpretations.tsx';
+import { Resolutions } from './components/Resolutions.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { Toolbar } from './components/Toolbar.tsx';
 import { HistoryPanel } from './components/HistoryPanel.tsx';
@@ -87,6 +88,21 @@ export function App(): React.JSX.Element {
       saveResolutions(next);
       return next;
     });
+  }, []);
+
+  const forget = useCallback((signature: string) => {
+    setResolutions((previous) => {
+      const next = new Map(previous);
+      next.delete(signature);
+      saveResolutions(next);
+      return next;
+    });
+  }, []);
+
+  const forgetAll = useCallback(() => {
+    const empty = new Map<string, string>();
+    saveResolutions(empty);
+    setResolutions(empty);
   }, []);
 
   const replaceDocument = useCallback((next: string) => {
@@ -233,6 +249,7 @@ export function App(): React.JSX.Element {
               onResolve={resolve}
             />
             <IssueList diagnostics={visibleIssues} source={source} />
+            <Resolutions resolutions={resolutions} onForget={forget} onForgetAll={forgetAll} />
             <Suggestions
               suggestions={repair.suggestions}
               pending={repair.pending}
