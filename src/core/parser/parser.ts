@@ -536,7 +536,13 @@ class Parser implements ParserContext {
           // out of it would re-examine the same token forever until `guard()`
           // capped the iteration — which is exactly what happened, and what the
           // corpus no-op property caught.
-          if (this.canStartJuxtapositionAt(1)) return expr;
+          //
+          // `EXPRESSION_START` rather than `canStartJuxtapositionAt`, because
+          // that predicate excludes a leading sign — right for juxtaposition,
+          // where `a - b` must not become `a·(−b)`, and wrong for an explicit
+          // operator, where `x dot negative y` plainly has an operand. The
+          // round-trip property caught it reading as an accent.
+          if (EXPRESSION_START.has(this.stream.peek(1).type)) return expr;
           this.stream.advance();
           expr = { kind: 'Accent', style: 'dot', operand: expr, span: this.spanFrom(expr.span.start) };
           continue;

@@ -99,6 +99,34 @@ environments, no figures, no citations, no cross-references. A `Block` union
 exists and an `Environment` arm is declared, but only headings, prose and display
 mathematics are implemented.
 
+## The AST is more expressive than the grammar
+
+The round-trip property test — random tree → canonical English → parse → compare
+— found seven shapes the AST can hold that nothing anyone can type will produce.
+None is a crash; each is a place where the union and the grammar have drifted
+apart, and each was invisible until a generator went looking.
+
+| Shape | Why it is unreachable |
+|---|---|
+| `Binary(div)` | Both `x divided by y` and `x / y` build a `Frac`. Nothing produces this node — it is dead. |
+| `Power(Power(a,b), c)` | Needs brackets, and the emitter braces a script-carrying base while leaving a `Group` unbraced, so the two render differently. |
+| `Frac` inside a `Frac` numerator | `fraction A over B` reserves its own `over`; the parser keeps a `suppressOver` counter for exactly this. |
+| `Binary(implicit, Power(…), …)` | `e^i π` needs the symbolic `^`. The verbal `to the power of` scopes over the whole following term. |
+| Postfix on a loose construct | `Factorial(Derivative(…))` — `derivative of x with respect to y factorial` attaches the factorial to `y`. |
+| `Unary(neg, Binary(dot,…))` | Emits `-a \cdot b`, which reads back as `(-a)·b`. Same value, different tree. |
+| Nested `Delimited` | `absolute value of norm of x` re-parses with the inner one lost. |
+
+**And one outright bug: `||x||` does not parse.** The bare symbolic norm yields a
+nested norm containing a hole — `||alpha||` becomes `\lVert\alpha\lVert\square
+\rVert\rVert` instead of `\lVert\alpha\rVert`. `norm of x` works. Not yet fixed;
+`verbalize` uses the word form to route around it.
+
+The round trip also found four genuine parser and verbalizer bugs that *were*
+fixed, including one introduced in this same phase: `x dot negative y` was read
+as an accent, because the check for "is there an operand after the dot" reused a
+predicate that deliberately excludes a leading sign — correct for juxtaposition,
+wrong for an explicit operator.
+
 ## Language gaps
 
 **The vocabulary is finite and always will be.** Around 250 phrases cover the
