@@ -145,6 +145,26 @@ export function retrieve(source: string, corpus: readonly CorrectionPair[], limi
 const MIN_SIMILARITY = 0.6;
 
 /**
+ * Two filters were tried here and both were rejected by measurement.
+ *
+ * The motivating failure is real: shape matching once answered `the reciprocal
+ * of x` with `derivative of f with respect to x`, because both are `the ⟨word⟩
+ * of ⟨var⟩` and the one word carrying all the meaning was the one that did not
+ * match. Against 122 evaluation cases, with precision as `correct / offered`:
+ *
+ *   no extra filter          39 resolved, 94 offered, 36.2% precision
+ *   content-word overlap     37 resolved, 87 offered, 36.8% precision
+ *   relative edit distance   36 resolved, 89 offered, 34.8% precision
+ *
+ * Neither paid for itself — one bought 0.6 points of precision for two working
+ * repairs, the other lost on both axes. Kept out rather than kept and justified,
+ * and recorded here so the next person does not re-derive the same idea.
+ *
+ * The right fix is upstream anyway: `the reciprocal of x` should be handled by a
+ * rewrite rule, and then retrieval never sees it.
+ */
+
+/**
  * The shape of an input: its words with variables and numbers flattened.
  *
  * Normalising these is what lets one recorded correction cover a pattern rather

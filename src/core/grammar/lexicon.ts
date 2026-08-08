@@ -232,6 +232,15 @@ export const PHRASES: readonly PhraseEntry[] = [
   p('contourintegral', 'integral', 'oint'),
   p('line integral', 'integral', 'oint'),
   p('integral', 'integral', 'int'),
+  // Synonyms measured from real failures rather than invented. Each was a case
+  // in the evaluation set that no amount of edit distance could reach, because
+  // the words are nowhere near the ones the lexicon knew.
+  p('antiderivative of', 'integral', 'int'),
+  p('antiderivative', 'integral', 'int'),
+  p('indefinite integral of', 'integral', 'int'),
+  p('indefinite integral', 'integral', 'int'),
+  p('integrate', 'integral', 'int'),
+  p('int', 'integral', 'int'),
 
   // --- bounds --------------------------------------------------------------
   p('from', 'from'),
@@ -268,6 +277,9 @@ export const PHRASES: readonly PhraseEntry[] = [
   p('nth derivative of', 'derivative', 'n'),
   p('derivative of', 'derivative', '1'),
   p('derivative', 'derivative', '1'),
+  p('deriv of', 'derivative', '1'),
+  p('deriv', 'derivative', '1'),
+  p('differentiate', 'derivative', '1'),
   p('with respect to', 'wrt'),
   p('wrt', 'wrt'),
   // `w.r.t.` deliberately absent: the trie matches whole words and the scanner

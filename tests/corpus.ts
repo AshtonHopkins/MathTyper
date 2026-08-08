@@ -302,6 +302,18 @@ export const CORPUS: readonly CorpusEntry[] = [
   { input: 'trace of A', latex: '\\operatorname{tr} A' },
   { input: 'prob of A given B', latex: 'P\\left(A \\mid B\\right)' },
   { input: 'expectation of X plus Y', latex: '\\mathbb{E}\\left[X + Y\\right]' },
+
+  // --- graduated from the evaluation set -----------------------------------
+  //
+  // These were repair cases until the lexicon learned the words. Pinned here so
+  // the vocabulary cannot quietly regress — without this the eval set would
+  // simply start reporting them as repair failures again, which reads as a model
+  // problem rather than as the regression it would actually be.
+  { input: 'antiderivative of f', latex: '\\int f' },
+  { input: 'differentiate f with respect to x', latex: '\\frac{df}{dx}' },
+  { input: 'deriv of f wrt x', latex: '\\frac{df}{dx}' },
+  { input: 'int from 0 to inf of e to the minus x dx', latex: '\\int_0^\\infty e^{-x}\\,dx' },
+  { input: 'prob of A', latex: 'P\\left(A\\right)' },
 ];
 
 /**

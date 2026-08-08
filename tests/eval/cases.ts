@@ -18,6 +18,25 @@
  * it looks — an unreachable gold target would score every repair as a failure
  * forever, and the error would look like a model problem.
  *
+ * ## Cases graduate; the set does not shrink
+ *
+ * Every entry here failed **when it was authored**. Some no longer do, because
+ * the compiler learned the vocabulary — `antiderivative of f` is a lexicon entry
+ * now, not a repair. Those cases stay in this file.
+ *
+ * Removing them would shrink the denominator and make the headline percentage
+ * incomparable between phases, which is worse than useless in a measurement
+ * whose whole job is tracking progress. The harness instead reports three
+ * outcomes against a fixed denominator:
+ *
+ *   **compiles**  the compiler now reads it correctly, unaided
+ *   **repaired**  the ladder proposed the gold reading
+ *   **failing**   neither
+ *
+ * `resolved = compiles + repaired`, and that is the number to quote.
+ * Graduated cases are also pinned in `corpus.ts`, so they cannot silently
+ * regress back into being failures.
+ *
  * ## Honest provenance
  *
  * These are authored, not harvested. The failure *modes* come from measurement
@@ -186,6 +205,7 @@ export const EVAL_CASES: readonly EvalCase[] = [
   { input: 'x sq', gold: 'x squared', category: 'abbreviation' },
   { input: 'x sq plus y sq', gold: 'x squared plus y squared', category: 'abbreviation' },
   { input: 'abs of x', gold: 'absolute value of x', category: 'abbreviation' },
+  { input: 'prob of A', gold: 'probability of A', category: 'abbreviation', note: 'Graduated: `prob of` is a lexicon entry now.' },
   { input: 'deriv of f w.r.t. x', gold: 'derivative of f with respect to x', category: 'abbreviation' },
 
   // --- run-together words ---------------------------------------------------

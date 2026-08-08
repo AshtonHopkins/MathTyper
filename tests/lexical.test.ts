@@ -13,14 +13,19 @@ describe('shattered word detection', () => {
    * The failure this exists to prevent.
    *
    * The normalizer splits unrecognised words into one identifier per letter, so
-   * `antiderivative` becomes a product of fourteen variables. That parses,
-   * validates and renders — it is simply not what anyone meant, and before this
-   * check nothing downstream could tell.
+   * `eigenvector` becomes a product of eleven variables. That parses, validates
+   * and renders — it is simply not what anyone meant, and before this check
+   * nothing downstream could tell.
+   *
+   * The example used to be `antiderivative`, until that became a lexicon entry.
+   * Any word here has to be one the language genuinely does not know, and the
+   * language keeps learning — so this test is picked to be *about* the mechanism
+   * rather than about any particular word.
    */
   it('detects a word read as a product of variables', () => {
-    const [word] = shattered('antiderivative of f');
+    const [word] = shattered('eigenvector of A');
     expect(word).toBeDefined();
-    expect(word!.text).toBe('antiderivative');
+    expect(word!.text).toBe('eigenvector');
     expect(word!.confident).toBe(true);
   });
 
@@ -77,7 +82,7 @@ describe('confidence', () => {
 
 describe('diagnostics', () => {
   it('warns for long runs and hints for short ones', () => {
-    const loud = checkVocabulary(normalize(scan('antiderivative')));
+    const loud = checkVocabulary(normalize(scan('eigenvector')));
     expect(loud[0]?.severity).toBe('warning');
     expect(loud[0]?.code).toBe('shattered-word');
 
@@ -96,7 +101,7 @@ describe('diagnostics', () => {
    * edit-distance matcher. Keeping them apart lets either change alone.
    */
   it('proposes no fix of its own', () => {
-    expect(checkVocabulary(normalize(scan('antiderivative')))[0]?.fix).toBeUndefined();
+    expect(checkVocabulary(normalize(scan('eigenvector')))[0]?.fix).toBeUndefined();
   });
 });
 
@@ -131,7 +136,7 @@ describe('the repair gate', () => {
   it('fires on input that was silently misread', () => {
     for (const source of [
       'the square of x',
-      'antiderivative of f',
+      'eigenvector of A',
       'the reciprocal of x',
       'x to the second power',
       'the sum of the first n integers',

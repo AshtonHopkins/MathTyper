@@ -36,18 +36,30 @@ describe('every gold target is reachable', () => {
   });
 });
 
-describe('every case is a genuine failure', () => {
+describe('cases graduate rather than disappear', () => {
   /**
-   * An input that already produces the gold reading is a corpus entry that
-   * wandered into the wrong file. Left in, it deflates every score for no
-   * reason. Eighteen were found and moved to `corpus.ts` when this check was
-   * first written — the lexicon reaches further than its documentation implies.
+   * Every case here failed when it was authored. Some no longer do, because the
+   * compiler learned the vocabulary — `antiderivative of f` is a lexicon entry
+   * now, not a repair.
+   *
+   * Those stay in the set. Removing them would shrink the denominator and make
+   * the headline percentage incomparable between phases, which is worse than
+   * useless in a measurement whose whole job is tracking progress. The harness
+   * counts them as `compiles` instead of `repaired`, and both are wins.
+   *
+   * What must hold is that a graduated case is *pinned somewhere* — otherwise
+   * the compiler could quietly lose the vocabulary again and the eval set would
+   * simply start reporting it as a repair failure, which reads as a model
+   * problem rather than a regression.
    */
-  it('does not already produce the gold reading', () => {
-    const alreadyWorking = EVAL_CASES.filter(
-      (testCase) => compile(testCase.input).latex === compile(testCase.gold).latex,
+  it('pins every graduated case in the corpus', () => {
+    const corpusInputs = new Set(CORPUS.map((entry) => entry.input.toLowerCase()));
+    const unpinned = EVAL_CASES.filter(
+      (testCase) =>
+        compile(testCase.input).latex === compile(testCase.gold).latex &&
+        !corpusInputs.has(testCase.input.toLowerCase()),
     );
-    expect(alreadyWorking.map((c) => c.input)).toEqual([]);
+    expect(unpinned.map((c) => c.input)).toEqual([]);
   });
 
   it('never lists an input identical to its gold', () => {

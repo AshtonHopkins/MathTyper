@@ -40,12 +40,39 @@ function argValue(flag: string): string | undefined {
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
+/**
+ * What became of a case.
+ *
+ * Three outcomes against a **fixed denominator**, because cases graduate. When
+ * the compiler learns `antiderivative of f`, that case stops being a repair and
+ * becomes a compile — a win, not a disappearance. Counting it as a failure
+ * (which "the gate never fired" would) or dropping it from the set (which
+ * shrinks the denominator) both misreport progress.
+ */
+type Verdict =
+  /** The compiler reads it correctly now, unaided. */
+  | 'compiles'
+  /** The ladder proposed the gold reading. */
+  | 'repaired'
+  /** Neither. */
+  | 'failing';
+
 interface Outcome {
   readonly testCase: EvalCase;
-  /** The gate never fired, so the provider was never consulted. */
+  readonly verdict: Verdict;
+  /** True when the repair layer was never consulted at all. */
   readonly gated: boolean;
-  readonly repaired: boolean;
   readonly best: string | undefined;
+  /**
+   * A suggestion was put in front of the user.
+   *
+   * Tracked because counting hits alone is blind to the cost that matters most:
+   * a confident wrong suggestion. `the reciprocal of x` answered with
+   * `derivative of f with respect to x` scores the same zero as offering
+   * nothing, while being far worse — it is what teaches people to ignore the
+   * panel. Precision makes that visible.
+   */
+  readonly offered: boolean;
 }
 
 async function evaluate(provider: AiProvider): Promise<Outcome[]> {
@@ -53,13 +80,20 @@ async function evaluate(provider: AiProvider): Promise<Outcome[]> {
   const goldLatex = new Map(EVAL_CASES.map((c) => [c.gold, compile(c.gold).latex]));
 
   for (const testCase of EVAL_CASES) {
-    const { diagnostics, partial } = compile(testCase.input);
+    const { diagnostics, partial, latex } = compile(testCase.input);
     const unknown = unknownVocabulary(testCase.input);
+    const want = goldLatex.get(testCase.gold)!;
+
+    // Graduated: the compiler learned it, so no repair is needed or possible.
+    if (latex === want) {
+      outcomes.push({ testCase, verdict: 'compiles', gated: false, best: undefined, offered: false });
+      continue;
+    }
 
     // The settled question, because the harness is measuring what a user sees
     // after the debounce rather than mid-keystroke.
     if (!needsRepairWhenSettled(diagnostics, unknown, partial)) {
-      outcomes.push({ testCase, gated: true, repaired: false, best: undefined });
+      outcomes.push({ testCase, verdict: 'failing', gated: true, best: undefined, offered: false });
       continue;
     }
 
@@ -85,15 +119,15 @@ async function evaluate(provider: AiProvider): Promise<Outcome[]> {
       ...rank(withRetrieval ? await new RetrievalProvider(corpus).repair(request, signal) : []),
     ];
 
-    const want = goldLatex.get(testCase.gold)!;
     const considered = suggestions.slice(0, topK);
     const hit = considered.find((s) => compile(s.replacement).latex === want);
 
     outcomes.push({
       testCase,
+      verdict: hit !== undefined ? 'repaired' : 'failing',
       gated: false,
-      repaired: hit !== undefined,
       best: considered[0]?.replacement,
+      offered: considered.length > 0,
     });
   }
   return outcomes;
@@ -122,37 +156,60 @@ const outcomes = await evaluate(provider);
 const categories = [...new Set(EVAL_CASES.map((c) => c.category))] as Category[];
 
 console.log(`\n\x1b[1mProvider: ${provider.label}   (top-${topK})\x1b[0m\n`);
-console.log(`${'category'.padEnd(22)} ${'n'.padStart(4)} ${'repaired'.padStart(9)} ${'gated'.padStart(6)}  rate`);
-console.log('─'.repeat(64));
+console.log(
+  `${'category'.padEnd(22)} ${'n'.padStart(4)} ${'compiles'.padStart(9)} ` +
+  `${'repaired'.padStart(9)}  resolved`,
+);
+console.log('─'.repeat(70));
+
+const count = (list: readonly Outcome[], verdict: Verdict) =>
+  list.filter((o) => o.verdict === verdict).length;
 
 for (const category of categories) {
   const group = outcomes.filter((o) => o.testCase.category === category);
-  const repaired = group.filter((o) => o.repaired).length;
-  const gated = group.filter((o) => o.gated).length;
-  const rate = repaired / group.length;
+  const compiles = count(group, 'compiles');
+  const repaired = count(group, 'repaired');
+  const rate = (compiles + repaired) / group.length;
   const bar = '█'.repeat(Math.round(rate * 20)).padEnd(20, '·');
   const colour = rate >= 0.5 ? '\x1b[32m' : rate > 0 ? '\x1b[33m' : '\x1b[31m';
   console.log(
-    `${category.padEnd(22)} ${String(group.length).padStart(4)} ${String(repaired).padStart(9)} ` +
-    `${String(gated).padStart(6)}  ${colour}${bar}\x1b[0m ${(rate * 100).toFixed(0).padStart(3)}%`,
+    `${category.padEnd(22)} ${String(group.length).padStart(4)} ${String(compiles).padStart(9)} ` +
+    `${String(repaired).padStart(9)}  ${colour}${bar}\x1b[0m ${(rate * 100).toFixed(0).padStart(3)}%`,
   );
 }
 
-const repaired = outcomes.filter((o) => o.repaired).length;
+const compiles = count(outcomes, 'compiles');
+const repaired = count(outcomes, 'repaired');
+const resolved = compiles + repaired;
 const gated = outcomes.filter((o) => o.gated).length;
 const regressions = noOpRegressions();
 const prose = proseDetected();
+const pct = (n: number) => `${((n / outcomes.length) * 100).toFixed(1)}%`;
 
-console.log('─'.repeat(64));
+console.log('─'.repeat(70));
 console.log(
-  `${'TOTAL'.padEnd(22)} ${String(outcomes.length).padStart(4)} ${String(repaired).padStart(9)} ` +
-  `${String(gated).padStart(6)}  ${((repaired / outcomes.length) * 100).toFixed(1)}%`,
+  `${'TOTAL'.padEnd(22)} ${String(outcomes.length).padStart(4)} ${String(compiles).padStart(9)} ` +
+  `${String(repaired).padStart(9)}  ${pct(resolved)}`,
 );
 
-console.log(`\n${'═'.repeat(64)}`);
-console.log(`repaired to the gold reading   ${repaired} / ${outcomes.length}  (${((repaired / outcomes.length) * 100).toFixed(1)}%)`);
-console.log(`never reached the provider     ${gated} / ${outcomes.length}  — the gate did not fire`);
-console.log(`prose flagged for attention    ${prose} / ${PROSE_CASES.length}`);
+console.log(`\n${'═'.repeat(70)}`);
+console.log(`\x1b[1mresolved                        ${resolved} / ${outcomes.length}  (${pct(resolved)})\x1b[0m`);
+console.log(`  the compiler reads it now     ${compiles}  — graduated to the corpus`);
+console.log(`  the ladder repaired it        ${repaired}`);
+console.log(`still failing                   ${outcomes.length - resolved} / ${outcomes.length}`);
+console.log(`  of which never reached a rung ${gated}  — the gate did not fire`);
+
+// Precision. Hits alone cannot see the cost that matters most: a confident
+// wrong suggestion is worse than silence, and scores identically to it.
+const offered = outcomes.filter((o) => o.offered).length;
+const wrong = outcomes.filter((o) => o.offered && o.verdict !== 'repaired').length;
+console.log(
+  `\nsuggestions offered             ${offered}` +
+  `\n  correct                       ${repaired}` +
+  `\n  \x1b[33mwrong\x1b[0m                         ${wrong}` +
+  `\n  precision                     ${offered === 0 ? 'n/a' : `${((repaired / offered) * 100).toFixed(1)}%`}`,
+);
+console.log(`prose flagged for attention     ${prose} / ${PROSE_CASES.length}`);
 console.log(
   `no-op regressions on the corpus ${regressions.length} / ${CORPUS.length}` +
   (regressions.length === 0 ? '  \x1b[32m✓\x1b[0m' : `  \x1b[31m✗ ${regressions.join(', ')}\x1b[0m`),
@@ -160,7 +217,7 @@ console.log(
 
 if (showFailures) {
   console.log(`\n\x1b[1mmisses\x1b[0m`);
-  for (const outcome of outcomes.filter((o) => !o.repaired)) {
+  for (const outcome of outcomes.filter((o) => o.verdict === 'failing')) {
     const why = outcome.gated ? '\x1b[31mgated\x1b[0m' : '\x1b[33mwrong\x1b[0m';
     console.log(`\n  ${why}  [${outcome.testCase.category}]`);
     console.log(`    typed : ${outcome.testCase.input}`);
