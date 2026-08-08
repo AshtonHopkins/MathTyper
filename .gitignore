@@ -33,3 +33,6 @@ __pycache__/
 # Tauri build output
 src-tauri/target/
 src-tauri/gen/
+
+# Generated training data — reproducible from a seed, not worth versioning
+data/

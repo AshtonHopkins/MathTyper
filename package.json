@@ -24,7 +24,8 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "eval:human": "tsx tools/eval/run.ts --human"
+    "eval:human": "tsx tools/eval/run.ts --human",
+    "dataset": "tsx tools/dataset/build.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.6",
