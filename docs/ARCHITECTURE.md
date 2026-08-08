@@ -170,7 +170,7 @@ the editor can only ever offer phrasings that actually parse.
 
 | Layer | What it proves |
 |---|---|
-| Golden corpus (131 pairs) | Exact LaTeX for known input, byte for byte |
+| Golden corpus (149 pairs) | Exact LaTeX for known input, byte for byte |
 | KaTeX validation | Every corpus output actually *renders* — not just that the characters match |
 | Fuzz (structured + unicode) | Never throws, always terminates, spans nest, output always renders |
 | Prefix fuzz | Every prefix of a long expression behaves — what typing actually does |

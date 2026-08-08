@@ -2,7 +2,7 @@
 
 Every number here comes from `npm run bench`
 ([`bench/index.ts`](../bench/index.ts)) and is reproducible. Environment:
-Node v24.13.0, win32/x64, 131-expression corpus, 200 rounds per stage after a
+Node v24.13.0, win32/x64, 149-expression corpus, 200 rounds per stage after a
 20-round warm-up.
 
 ## Pipeline latency

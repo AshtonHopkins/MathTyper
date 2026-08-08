@@ -75,7 +75,7 @@ Either way there is no API key, no service and no configuration.
 | `npm run tauri:build` | Platform installer |
 | `npm run dev` | Browser dev server |
 | `npm test` | 533 unit, golden-corpus, property, fuzz and architecture tests |
-| `npm run e2e` | 18 Playwright tests against the production build |
+| `npm run e2e` | 19 Playwright tests against the production build |
 | `npm run eval` | Measures repair accuracy against the 122-case evaluation set |
 | `npm run bench` | Re-runs the performance measurements below |
 | `npm run typecheck` / `npm run lint` | Strict TypeScript, ESLint with the layering rule |
@@ -155,7 +155,7 @@ produces spans that nest correctly.
 
 ## Measured performance
 
-Run `npm run bench` to reproduce. On Node 24 / win32-x64, over a 131-expression
+Run `npm run bench` to reproduce. On Node 24 / win32-x64, over a 149-expression
 corpus:
 
 | Stage | p50 | p95 | p99 |
