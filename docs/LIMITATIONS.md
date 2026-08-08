@@ -79,6 +79,15 @@ falls to prose. The mitigation would be stickiness (a line that was mathematics
 stays mathematics while being edited) rather than a better lexical score. Not
 built.
 
+**Document mode can hide a broken line from the repair layer.** The two
+interact, and the interaction costs something. Prose is never a repair
+candidate — it must not be, or the suggestion panel offers to turn `line` into
+`nine` — but a short badly-broken expression classifies as prose. `dervative of
+f` is three words, one misspelled, with no operator left to count: it is broken,
+repairable, and invisible to the layer that could fix it. Adding one
+mathematical word (`with respect to x`) restores it. Stickiness would fix this
+properly; a better lexical score would not.
+
 **Inline mathematics detection is deliberately timid.** Only `$…$`, simple
 relations like `x > 0`, and bracketed pairs like `[0, 1]` are found inside a
 sentence. `Let f be continuous` leaves `f` as prose. A false positive italicises

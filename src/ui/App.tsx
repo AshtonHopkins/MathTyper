@@ -153,15 +153,27 @@ export function App(): React.JSX.Element {
 
   // Repair suggestions run only when the compiler actually failed, debounced
   // and abortable — never on the typing path. See useSuggestions.
-  const repair = useSuggestions(source, result.diagnostics, result.partial);
+  const repair = useSuggestions(result.blocks);
 
   // Every fix the user makes by hand becomes evidence for the next one.
   useCorrectionCapture(result.blocks, repair.remember);
 
+  /**
+   * Applies a suggestion to the one line it was computed for.
+   *
+   * Replacing the whole document would discard every other line, which was
+   * survivable when a document was one expression and is not now.
+   */
   const applySuggestion = useCallback(
     (replacement: string) => {
-      repair.remember(source, replacement, 'accepted-suggestion');
-      replaceDocument(replacement);
+      if (repair.line === undefined) return;
+      const lines = source.split('\n');
+      const before = lines[repair.line];
+      if (before === undefined) return;
+
+      repair.remember(before, replacement, 'accepted-suggestion');
+      lines[repair.line] = replacement;
+      replaceDocument(lines.join('\n'));
     },
     [repair, source, replaceDocument],
   );
