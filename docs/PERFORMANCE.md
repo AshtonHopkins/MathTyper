@@ -13,26 +13,38 @@ Node v24.13.0, win32/x64, 131-expression corpus, 200 rounds per stage after a
 | scan + normalize | 2 µs | 3 µs | 5 µs | 356 µs |
 | … + parse | 2 µs | 6 µs | 13 µs | 553 µs |
 | … + validate | 2 µs | 6 µs | 9 µs | 351 µs |
-| **full compile** | **3 µs** | **8 µs** | **14 µs** | 1.23 ms |
+| **full compile** | **7 µs** | **18 µs** | **35 µs** | 1.19 ms |
 | emit only (from parsed) | 3 µs | 6 µs | 11 µs | 611 µs |
 | KaTeX render (uncached) | 30 µs | 95 µs | 179 µs | 599 µs |
-| Web Worker round trip | 36 µs | 62 µs | 128 µs | 67 ms |
+| Web Worker round trip | 46 µs | 87 µs | 292 µs | 97 ms |
 
 The `max` column is garbage collection and JIT deoptimisation, not a slow path
 in the compiler — it appears in every row including `scan`, which does almost
 nothing.
 
+**Full compile got slower, and it is worth saying why rather than quietly
+restating the number.** It was 3 µs p50 / 8 µs p95 before shattered-word
+detection was added; it is now 7 µs / 18 µs. Roughly double. `checkVocabulary`
+walks the token stream on every compile looking for runs of single-letter
+identifiers with touching spans.
+
+That cost buys the repair gate's recall on misread input going from 31% to 75%,
+and it is what makes document mode possible at all — the same signal tells prose
+from mathematics. Against a 30 ms budget, doubling 8 µs is not a decision that
+needs agonising over. It is recorded here because a benchmark that only gets
+updated when the number improves is not a benchmark.
+
 ## Against the target
 
 The brief asked for under **30 ms** from keystroke to rendered output. The
-compiler is at **8 µs p95** — roughly 3,700× under budget. Even including an
-uncached KaTeX render, the whole path is ~100 µs, still 300× under.
+compiler is at **18 µs p95** — roughly 1,600× under budget. Even including an
+uncached KaTeX render, the whole path is ~110 µs, still 270× under.
 
 Typing the reference expression one character at a time:
 
 ```
-3,200 keystrokes in 27 ms total
-per keystroke — p50 7 µs, p95 15 µs, max 436 µs
+3,200 keystrokes
+per keystroke — p50 13 µs, p95 37 µs, max 1.09 ms
 ```
 
 Every prefix compiles. There is no debounce anywhere in the render path.
@@ -43,11 +55,11 @@ The plan reserved the right to move compilation off the main thread if it proved
 too slow. It measured the cost of doing so first:
 
 ```
-full compile      p95    8 µs
-worker round trip p50   36 µs
+full compile      p95   18 µs
+worker round trip p50   46 µs
 ```
 
-**A `postMessage` round trip costs ~4× more than the entire compile.** Moving
+**A `postMessage` round trip costs ~2.6× more than the entire compile.** Moving
 compilation into a worker could not make the editor faster — it could only add
 latency, while introducing a second code path, an async boundary in the render
 loop, and structured-clone costs on every result.
@@ -75,7 +87,7 @@ whole compiler. Two caches address it:
 Both are bounded (200 and 500 entries) and evict oldest-first, which for typing
 is also least-recently-used.
 
-Honest framing: at 8 µs per compile, a 100-line document would recompile fully
+Honest framing: at ~7 µs per compile, a 100-line document would recompile fully
 in under a millisecond without the line cache. It is not what makes the editor
 fast — it is what keeps it fast as documents grow past what anyone has currently
 tried.
@@ -83,8 +95,8 @@ tried.
 ## Memory
 
 ```
-Heap retained by 2,620 compile results: 3,254 KB
-  ≈ 1.24 KB per compiled expression
+Heap retained by 2,980 compile results: 3,774 KB
+  ≈ 1.27 KB per compiled expression
 ```
 
 An expression retains its AST, token stream, diagnostics and LaTeX for about

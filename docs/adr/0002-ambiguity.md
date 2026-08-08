@@ -25,7 +25,7 @@ did. At each ambiguous decision point:
 The editor surfaces unresolved sites in a panel — never a modal — with each
 option rendered as real mathematics, so the choice is made by looking rather
 than by reading a description. Previews come from re-running the compiler with
-one choice pinned (~8 µs), so no parse forest is needed.
+one choice pinned (~7 µs), so no parse forest is needed.
 
 Resolutions are keyed by a **normalised pattern signature** rather than by
 source offsets: the ambiguity kind plus the ambiguous text, whitespace-collapsed,

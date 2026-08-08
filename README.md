@@ -34,7 +34,7 @@ That is the whole design premise, and everything else follows from it:
 
 | | |
 |---|---|
-| **Fast** | Full compile p95 **8 µs**. The target was 30 ms. Typing the reference expression character by character — 3,200 keystrokes — takes 27 ms in total. |
+| **Fast** | Full compile p95 **18 µs** against a 30 ms target — about 1,600× under. Every prefix of every line compiles; there is no debounce in the render path. |
 | **Local** | No network, no API key, no account, no telemetry. A 5.2 MB binary in 33 MB of memory. |
 | **Documents, not just expressions** | Headings, prose and mathematics on one page, exported as a real `.tex` file. |
 | **Honest about ambiguity** | `sin x squared` has two readings. It shows you both, rendered, and remembers which you picked. |
@@ -74,11 +74,12 @@ Either way there is no API key, no service and no configuration.
 | `npm run tauri:dev` | Desktop app with hot reload |
 | `npm run tauri:build` | Platform installer |
 | `npm run dev` | Browser dev server |
-| `npm test` | 523 unit, golden-corpus, property, fuzz and architecture tests |
+| `npm test` | 533 unit, golden-corpus, property, fuzz and architecture tests |
 | `npm run e2e` | 18 Playwright tests against the production build |
 | `npm run eval` | Measures repair accuracy against the 122-case evaluation set |
 | `npm run bench` | Re-runs the performance measurements below |
 | `npm run typecheck` / `npm run lint` | Strict TypeScript, ESLint with the layering rule |
+| `npm run proxy` | Optional AI key proxy — see [below](#when-it-does-not-understand-you) |
 
 ### Writing a document
 
@@ -93,7 +94,6 @@ Prose and mathematics are told apart automatically — 100% on both the 149-entr
 corpus and the prose set, with **zero** sentences read as mathematics. When it is
 unsure it marks the line, and one click on any block changes its mind for good.
 See [ADR-0007](docs/adr/0007-document-mode.md).
-| `npm run proxy` | Optional AI key proxy — see [AI](#ai-optional) |
 
 ---
 
@@ -164,11 +164,11 @@ corpus:
 | + normalize | 2 µs | 3 µs | 5 µs |
 | + parse | 2 µs | 6 µs | 13 µs |
 | + validate | 2 µs | 6 µs | 9 µs |
-| **full compile** | **3 µs** | **8 µs** | **14 µs** |
+| **full compile** | **7 µs** | **18 µs** | **35 µs** |
 | KaTeX render (uncached) | 30 µs | 95 µs | 179 µs |
-| Web Worker round trip | 36 µs | 62 µs | 128 µs |
+| Web Worker round trip | 46 µs | 87 µs | 292 µs |
 
-That last row is why there is no Web Worker: **compiling is ~4× faster than the
+That last row is why there is no Web Worker: **compiling is ~2.6× faster than the
 cost of shipping the work to a worker and back.** Moving it off the main thread
 could only add latency. The full reasoning is in
 [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
@@ -182,11 +182,11 @@ is asked:
 
 | Rung | What it does | Cost |
 |---|---|---|
-| ① compile | The deterministic pipeline | ~8 µs |
+| ① compile | The deterministic pipeline | ~7 µs |
 | ② typo repair | Nearest-match against the language's own vocabulary | microseconds, offline |
 | ③ retrieval | What *you* corrected last time, matched by pattern | microseconds, offline |
 | ④ model | Optional, only for what the rungs above could not answer | opt-in |
-| ⑤ verify | Every candidate is compiled; anything that fails to parse is discarded | ~8 µs each |
+| ⑤ verify | Every candidate is compiled; anything that fails to parse is discarded | ~7 µs each |
 | ⑥ you | Suggestions are offered, never applied | — |
 
 ![Repair suggestions](docs/images/suggestions.png)

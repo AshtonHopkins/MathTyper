@@ -189,9 +189,9 @@ npm run e2e     # 11 browser tests against the production build
 The benchmark is the interesting one. It prints, among other things:
 
 ```
-full compile      p95    8 µs
-worker round trip p50   36 µs
-→ Compile is 4.3× FASTER than a round trip.
+full compile      p95   18 µs
+worker round trip p50   46 µs
+→ Compile is 2.6× FASTER than a round trip.
 ```
 
 That is why there is no Web Worker — see

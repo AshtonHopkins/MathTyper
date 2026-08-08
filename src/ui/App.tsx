@@ -47,8 +47,8 @@ export function App(): React.JSX.Element {
   /**
    * The whole document, compiled synchronously on every keystroke.
    *
-   * No debounce and no worker. A full compile is ~9 µs and a worker round trip
-   * is ~35 µs, so deferring the work could only make the preview later than it
+   * No debounce and no worker. A full compile is ~7 µs and a worker round trip
+   * is ~46 µs, so deferring the work could only make the preview later than it
    * needs to be — the measurement is in docs/PERFORMANCE.md.
    */
   const result: DocumentResult = useMemo(

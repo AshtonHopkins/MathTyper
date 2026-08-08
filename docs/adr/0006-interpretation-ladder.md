@@ -36,7 +36,7 @@ before the next is asked. **The model is the last and smallest component, not th
 centrepiece.**
 
 ```
-① deterministic compile ──► success, ~8 µs
+① deterministic compile ──► success, ~7 µs
 ② typo fix, Levenshtein ──► instant, offline, owns typos
 ③ retrieval ────────────► exact, untrained, owns repeated phrasings
 ④ model ────────────────► optional, everything left over

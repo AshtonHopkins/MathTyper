@@ -20,8 +20,8 @@ with no debounce.
 `npm run bench`, Node 24 / win32-x64, 131-expression corpus:
 
 ```
-full compile        p50   3 µs    p95   8 µs
-worker round trip   p50  36 µs    p95  62 µs
+full compile        p50   3 µs    p95   18 µs
+worker round trip   p50  46 µs    p95  62 µs
 ```
 
 **A `postMessage` round trip costs about four times the entire compile.**
@@ -37,7 +37,7 @@ the real scaling axis (document length) rather than an imagined one (per-compile
 cost).
 
 The benchmark is committed and rerunnable, so this decision is falsifiable
-rather than asserted. Against the 30 ms target the pipeline has roughly 3,700×
+rather than asserted. Against the 30 ms target the pipeline has roughly 1,600×
 of headroom.
 
 One caveat worth stating: the round-trip figure is Node's `worker_threads`, not

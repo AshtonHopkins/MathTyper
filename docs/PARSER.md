@@ -172,7 +172,7 @@ Different constructs stay distinct — `sin x squared` and `cos x squared` do no
 share a signature.
 
 Previews are produced by re-running the whole compiler with one signature
-pinned (`compileWithChoice`). A compile is ~8 µs, so rendering a live preview
+pinned (`compileWithChoice`). A compile is ~7 µs, so rendering a live preview
 per option costs less than the click that requested it — and no parse forest is
 needed.
 

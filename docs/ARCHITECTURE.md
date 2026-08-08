@@ -119,7 +119,7 @@ guarantee with none of that risk. [ADR-0001](adr/0001-layering.md).
 
 ### No Web Worker — decided by measurement
 
-A full compile is ~8 µs at p95. A `postMessage` round trip is ~36 µs at p50.
+A full compile is ~18 µs at p95. A `postMessage` round trip is ~46 µs at p50.
 Moving compilation off the main thread would make the editor **slower** while
 adding a second code path. The benchmark that says so is committed and
 rerunnable. [ADR-0003](adr/0003-no-worker.md), [PERFORMANCE.md](PERFORMANCE.md).
@@ -145,7 +145,7 @@ The document is a list of lines; each line is an independent expression,
 memoised by content hash. A keystroke recompiles exactly one line, so cost is
 O(1) in document length rather than O(n).
 
-Worth being honest about the size of the win: at 8 µs per compile, a 100-line
+Worth being honest about the size of the win: at ~7 µs per compile, a 100-line
 document would recompile fully in under a millisecond anyway. The cache is not
 what makes the editor fast — it is what keeps it fast as documents grow past
 what anyone has currently tried.

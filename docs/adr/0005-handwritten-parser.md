@@ -33,7 +33,7 @@ a symbolic one. Each is a few lines of parser state and an awkward grammar
 rewrite.
 
 Incremental parsing — the generators' strongest card — turned out not to matter:
-a full compile is 8 µs, and line-level memoisation covers document scaling
+a full compile is ~7 µs, and line-level memoisation covers document scaling
 (ADR-0003).
 
 ## Consequences

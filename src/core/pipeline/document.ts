@@ -14,7 +14,7 @@ import { toBlocks } from '../document/blocks.ts';
  * keystroke cost one line's compile no matter how long the document is —
  * O(1) in document length rather than O(n).
  *
- * Worth being honest about the scale of the win: a single compile is ~9 µs
+ * Worth being honest about the scale of the win: a single compile is ~7 µs
  * (see docs/PERFORMANCE.md), so a 100-line document would recompile fully in
  * under a millisecond even without this. The cache is not what makes the editor
  * fast; it is what keeps it fast as documents grow past what anyone has
