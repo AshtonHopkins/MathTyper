@@ -520,3 +520,28 @@ export const SYMBOLS: Readonly<Record<string, TokenType>> = {
   '-+': 'minusplus',
   '||': 'norm',
 };
+
+// ---------------------------------------------------------------------------
+// Derived vocabulary
+// ---------------------------------------------------------------------------
+
+/**
+ * Every single word the language knows, including words that only ever appear
+ * inside a longer phrase.
+ *
+ * Those are the interesting ones: `all` is meaningful in `for all` and
+ * meaningless alone, so seeing it stand by itself is evidence about what the
+ * author meant. Two very different checks need exactly this set — shattered-word
+ * detection in `validator/lexical.ts` and run-together splitting in
+ * `rewrite/engine.ts` — so it is derived once here rather than rebuilt in each.
+ *
+ * Greek names are deliberately included: `alphaplusbeta` has to split.
+ */
+export const LEXICON_WORDS: ReadonlySet<string> = (() => {
+  const words = new Set<string>();
+  for (const phrase of PHRASES) for (const word of phrase.phrase.split(' ')) words.add(word);
+  for (const fn of FUNCTIONS) words.add(fn);
+  for (const greek of GREEK_LOWER) words.add(greek);
+  for (const numberWord of Object.keys(NUMBER_WORDS)) words.add(numberWord);
+  return words;
+})();

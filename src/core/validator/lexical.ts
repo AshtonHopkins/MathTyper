@@ -2,21 +2,8 @@ import type { Token } from '../tokenizer/tokens.ts';
 import type { Diagnostic } from '../diagnostics.ts';
 import { diagnostic } from '../diagnostics.ts';
 import type { Span } from '../ast/span.ts';
-import { FUNCTIONS, NUMBER_WORDS, PHRASES } from '../grammar/lexicon.ts';
+import { LEXICON_WORDS } from '../grammar/lexicon.ts';
 
-/**
- * Every word the language knows, including words that only ever appear inside a
- * longer phrase. Those are the interesting ones here: `all` is meaningful in
- * `for all` and meaningless alone, so seeing it shatter is strong evidence the
- * author meant the word rather than a product.
- */
-const LEXICON_WORDS: ReadonlySet<string> = (() => {
-  const words = new Set<string>();
-  for (const phrase of PHRASES) for (const word of phrase.phrase.split(' ')) words.add(word);
-  for (const fn of FUNCTIONS) words.add(fn);
-  for (const numberWord of Object.keys(NUMBER_WORDS)) words.add(numberWord);
-  return words;
-})();
 
 /**
  * Vocabulary checks over the token stream.

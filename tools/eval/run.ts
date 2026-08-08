@@ -24,6 +24,7 @@ import { compile } from '../../src/core/pipeline/compile.ts';
 import { needsRepairWhenSettled, unknownVocabulary } from '../../src/ai/index.ts';
 import { HeuristicProvider } from '../../src/ai/heuristic.ts';
 import { RetrievalProvider } from '../../src/ai/retrieval.ts';
+import { RewriteProvider } from '../../src/ai/rewrite-provider.ts';
 import type { CorrectionPair } from '../../src/ai/corpus.ts';
 import type { AiProvider, Suggestion } from '../../src/ai/types.ts';
 import { EVAL_CASES, PROSE_CASES } from '../../tests/eval/cases.ts';
@@ -116,6 +117,7 @@ async function evaluate(provider: AiProvider): Promise<Outcome[]> {
 
     const suggestions = [
       ...rank(await provider.repair(request, signal)),
+      ...rank(await new RewriteProvider().repair(request, signal)),
       ...rank(withRetrieval ? await new RetrievalProvider(corpus).repair(request, signal) : []),
     ];
 

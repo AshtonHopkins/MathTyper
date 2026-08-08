@@ -13,6 +13,7 @@ import type { AiProvider, RepairRequest, Suggestion } from './types.ts';
 import { HeuristicProvider } from './heuristic.ts';
 import { ClaudeProvider } from './claude.ts';
 import { RetrievalProvider } from './retrieval.ts';
+import { RewriteProvider } from './rewrite-provider.ts';
 import { looksLikeTypo } from './lexicon-match.ts';
 
 export type { AiProvider, RepairRequest, Suggestion } from './types.ts';
@@ -140,8 +141,9 @@ export function needsRepairWhenSettled(
  * phrasing, because it cannot move a word.
  *
  *   1. edit distance   — instant, offline, owns typos
- *   2. retrieval       — exact, untrained, owns repeated phrasings
- *   3. model           — optional, remote, everything left over
+ *   2. rewrite rules   — exact, deterministic, owns known phrasings
+ *   3. retrieval       — exact, untrained, owns repeated phrasings
+ *   4. model           — optional, remote, everything left over
  *
  * A working suggestion is therefore on screen before any network request
  * completes, and if the network never answers, nothing is missing. Whatever a
@@ -149,6 +151,7 @@ export function needsRepairWhenSettled(
  */
 export class RepairService {
   private readonly heuristic = new HeuristicProvider();
+  private readonly rewrites = new RewriteProvider();
   private readonly retrieval = new RetrievalProvider();
   private readonly claude = new ClaudeProvider();
 
@@ -158,7 +161,7 @@ export class RepairService {
   }
 
   get providers(): AiProvider[] {
-    return [this.heuristic, this.retrieval, this.claude];
+    return [this.heuristic, this.rewrites, this.retrieval, this.claude];
   }
 
   get modelAvailable(): boolean {
@@ -174,13 +177,16 @@ export class RepairService {
     const offline = await this.heuristic.repair(request, signal);
     if (signal.aborted) return offline;
 
+    const rewritten = await this.rewrites.repair(request, signal);
+    if (signal.aborted) return merge(offline, rewritten);
+
     const remembered = this.retrieval.available
       ? await this.retrieval.repair(request, signal)
       : [];
-    if (signal.aborted) return merge(offline, remembered);
+    if (signal.aborted) return merge(offline, rewritten, remembered);
 
     const model = this.claude.available ? await this.claude.repair(request, signal) : [];
-    return merge(offline, remembered, model);
+    return merge(offline, rewritten, remembered, model);
   }
 }
 
