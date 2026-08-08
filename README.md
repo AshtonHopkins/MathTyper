@@ -35,7 +35,7 @@ That is the whole design premise, and everything else follows from it:
 | | |
 |---|---|
 | **Fast** | Full compile p95 **18 µs** against a 30 ms target — about 1,600× under. Every prefix of every line compiles; there is no debounce in the render path. |
-| **Local** | No network, no API key, no account, no telemetry. A 5.2 MB binary in 33 MB of memory. |
+| **Local** | No network, no API key, no account, no telemetry. A 5.2 MB binary in ~30 MB of memory. |
 | **Documents, not just expressions** | Headings, prose and mathematics on one page, exported as a real `.tex` file. |
 | **Honest about ambiguity** | `sin x squared` has two readings. It shows you both, rendered, and remembers which you picked. |
 | **Never breaks** | Half-typed input still renders. `integral from` produces `\int_\square^\square \square`, not an error. |

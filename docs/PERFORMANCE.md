@@ -133,7 +133,7 @@ Measured on Windows 11, release build, 2026-08-08:
 |---|---|
 | Binary | **5.2 MB** |
 | Installer (NSIS) | **3.0 MB** |
-| Working set, idle with a document loaded | **33.5 MB** |
+| Working set, idle with a document loaded | **30–34 MB** |
 | First `cargo build --release` | 12 min 27 s |
 
 The bundle-size problem above is a browser problem, and shipping as a desktop app
