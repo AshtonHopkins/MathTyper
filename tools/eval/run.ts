@@ -30,9 +30,12 @@ import type { AiProvider, Suggestion } from '../../src/ai/types.ts';
 import { EVAL_CASES, PROSE_CASES } from '../../tests/eval/cases.ts';
 import type { Category, EvalCase } from '../../tests/eval/cases.ts';
 import { CORPUS } from '../../tests/corpus.ts';
+import { byField, loadHumanCases } from '../../tests/eval/human.ts';
 
 const topK = Number(argValue('--top-k') ?? '1');
 const showFailures = process.argv.includes('--failures');
+/** `--human` reports the peer-collected set instead, when any exists. */
+const humanOnly = process.argv.includes('--human');
 /** `--no-retrieval` isolates the offline matcher, for comparing against the original baseline. */
 const withRetrieval = !process.argv.includes('--no-retrieval');
 
@@ -234,5 +237,45 @@ if (showFailures) {
     console.log(`    typed : ${outcome.testCase.input}`);
     console.log(`    want  : ${outcome.testCase.gold}`);
     if (outcome.best !== undefined) console.log(`    got   : ${outcome.best}`);
+  }
+}
+
+/**
+ * The peer-collected set, when any exists.
+ *
+ * Reported separately from the authored set and never merged with it. The gap
+ * between the two *is* the circularity — if interpretation scores far better on
+ * phrasings I invented than on phrasings other people wrote, that difference is
+ * the measure of how much the whole effort learned my imagination.
+ *
+ * Grading is deliberately partial. The compiler cannot mark its own homework:
+ * `meant` is written in whatever form the contributor found easiest, so what is
+ * reported here is how much the compiler accepts without complaint, and the
+ * correctness of what it produced still needs a human eye.
+ */
+if (humanOnly) {
+  const human = loadHumanCases();
+
+  if (human.length === 0) {
+    console.log('\nNo peer-collected data yet.');
+    console.log('See docs/COLLECTING.md for the protocol — about fifteen minutes per person.');
+    console.log('Drop .jsonl files into tests/eval/human/ and this becomes the headline number.');
+  } else {
+    console.log(`\n\x1b[1mPeer-collected set — ${human.length} cases\x1b[0m\n`);
+    console.log(`${'field'.padEnd(24)} ${'cases'.padStart(6)} ${'accepted'.padStart(9)}`);
+    console.log('─'.repeat(42));
+
+    for (const [field, cases] of byField(human)) {
+      const accepted = cases.filter((entry) => {
+        const { diagnostics, partial } = compile(entry.typed);
+        return !needsRepairWhenSettled(diagnostics, unknownVocabulary(entry.typed), partial);
+      }).length;
+      console.log(
+        `${field.padEnd(24)} ${String(cases.length).padStart(6)} ${String(accepted).padStart(9)}`,
+      );
+    }
+
+    console.log('\nAccepted means the compiler raised no complaint, not that it was right.');
+    console.log('Checking the reading against `meant` needs a human.');
   }
 }
