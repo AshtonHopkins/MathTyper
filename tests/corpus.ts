@@ -314,6 +314,13 @@ export const CORPUS: readonly CorpusEntry[] = [
   { input: 'deriv of f wrt x', latex: '\\frac{df}{dx}' },
   { input: 'int from 0 to inf of e to the minus x dx', latex: '\\int_0^\\infty e^{-x}\\,dx' },
   { input: 'prob of A', latex: 'P\\left(A\\right)' },
+  {
+    input: 'the real numbers',
+    latex: '\\mathbb{R}',
+    note: 'Graduated after the eval gold was corrected — it asked for plain `R`, and ℝ is the notation.',
+  },
+  { input: 'the natural numbers', latex: '\\mathbb{N}' },
+  { input: 'the complex numbers', latex: '\\mathbb{C}' },
 ];
 
 /**

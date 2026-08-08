@@ -1,6 +1,8 @@
 import type { RewriteRule } from './rules.ts';
 import { REWRITE_RULES } from './rules.ts';
 import { LEXICON_WORDS } from '../grammar/lexicon.ts';
+import { scan } from '../tokenizer/scanner.ts';
+import { normalize } from '../normalizer/normalize.ts';
 
 /**
  * Applying rewrite rules to a line.
@@ -155,9 +157,15 @@ export function rewrite(
 export function splitRunTogether(word: string): string[] {
   const lower = word.toLowerCase();
 
-  // A word the language already knows is not a run-together word, whatever it
-  // could be cut into. Without this, `power` would offer `po wer`.
-  if (LEXICON_WORDS.has(lower)) return [];
+  // Never split what the compiler already understands.
+  //
+  // Checking the lexicon alone is not enough, and the gap bites in a way worth
+  // recording: `varepsilon` is the variant ε and the tokenizer reads it whole,
+  // but `var` became vocabulary when variance was added and `epsilon` always
+  // was — so the splitter cheerfully offered `var epsilon`. Asking the tokenizer
+  // rather than the word list means the rule tracks what the compiler can
+  // actually read, including forms the lexicon never lists explicitly.
+  if (isRecognised(lower)) return [];
 
   const results = splitParts(lower, 0);
 
@@ -215,6 +223,20 @@ function splitParts(word: string, depth: number): string[] {
  * both of which the compiler already reads correctly as products.
  */
 const isRealWord = (piece: string): boolean => piece.length >= 2 && LEXICON_WORDS.has(piece);
+
+/**
+ * Does the tokenizer make sense of this word as it stands?
+ *
+ * True when it normalises to a single token rather than shattering into one
+ * identifier per letter. That covers vocabulary the lexicon lists, and also
+ * forms it does not — `varepsilon`, `dx`, unicode — which is exactly the set
+ * that must never be split.
+ */
+function isRecognised(word: string): boolean {
+  const tokens = normalize(scan(word)).filter((t) => t.type !== 'eof');
+  if (tokens.length !== 1) return false;
+  return tokens[0]!.text.length === word.length;
+}
 
 /**
  * Rewrites a line by splitting the run-together words it contains.

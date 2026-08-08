@@ -91,15 +91,22 @@ async function evaluate(provider: AiProvider): Promise<Outcome[]> {
       continue;
     }
 
-    // The settled question, because the harness is measuring what a user sees
-    // after the debounce rather than mid-keystroke.
-    if (!needsRepairWhenSettled(diagnostics, unknown, partial)) {
+    const request = { source: testCase.input, diagnostics, unknownWords: unknown };
+    const signal = new AbortController().signal;
+
+    // Rewrites run ungated. They are deterministic and every proposal is
+    // compiled before it is offered, so the gate — which exists to keep guessy
+    // rungs quiet — buys nothing and costs the cases that compile cleanly into
+    // the wrong thing.
+    const fromRewrites = await new RewriteProvider().repair(request, signal);
+
+    // The settled question, for everything that *is* a guess. Measured on what a
+    // user sees after the debounce rather than mid-keystroke.
+    if (!needsRepairWhenSettled(diagnostics, unknown, partial) && fromRewrites.length === 0) {
       outcomes.push({ testCase, verdict: 'failing', gated: true, best: undefined, offered: false });
       continue;
     }
-
-    const request = { source: testCase.input, diagnostics, unknownWords: unknown };
-    const signal = new AbortController().signal;
+    const gatedForGuesses = !needsRepairWhenSettled(diagnostics, unknown, partial);
 
     // Leave-one-out for retrieval: the held-out case is never in the corpus, so
     // a hit means the shape transferred rather than the answer being memorised.
@@ -115,11 +122,13 @@ async function evaluate(provider: AiProvider): Promise<Outcome[]> {
     const rank = (list: readonly Suggestion[]) =>
       [...list].sort((a, b) => b.confidence - a.confidence);
 
-    const suggestions = [
-      ...rank(await provider.repair(request, signal)),
-      ...rank(await new RewriteProvider().repair(request, signal)),
-      ...rank(withRetrieval ? await new RetrievalProvider(corpus).repair(request, signal) : []),
-    ];
+    const suggestions = gatedForGuesses
+      ? rank(fromRewrites)
+      : [
+          ...rank(await provider.repair(request, signal)),
+          ...rank(fromRewrites),
+          ...rank(withRetrieval ? await new RetrievalProvider(corpus).repair(request, signal) : []),
+        ];
 
     const considered = suggestions.slice(0, topK);
     const hit = considered.find((s) => compile(s.replacement).latex === want);

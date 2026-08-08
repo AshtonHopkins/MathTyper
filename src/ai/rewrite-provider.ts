@@ -81,10 +81,33 @@ function improves(source: string, candidate: string): boolean {
   if (isPartial(after.ast)) return false;
 
   const before = compile(source);
-  const wasBroken =
+
+  // Broken input is the easy case: anything that compiles beats it.
+  if (
     before.diagnostics.some((d) => d.severity === 'error') ||
     before.diagnostics.some((d) => d.code === 'shattered-word') ||
-    isPartial(before.ast);
+    isPartial(before.ast)
+  ) {
+    return true;
+  }
 
-  return wasBroken;
+  /**
+   * The hard case, and the reason rewrites are not gated like the other rungs.
+   *
+   * `the product of a and b` compiles perfectly — into `∏ a ∧ b`, a big-operator
+   * product over a conjunction, which is not remotely what was written. No
+   * diagnostic fires, so the repair gate stays shut and every rung below it is
+   * skipped. Measured: 21 of 122 failures reach no rung at all, and this is a
+   * large part of why.
+   *
+   * A rule matching *is* the detection. The lexicon cannot know that `the
+   * product of` is a phrase rather than a big operator, but a rule written from
+   * an observed failure does. So a clean-but-different reading is worth
+   * offering — as a suggestion the user can ignore, never as a silent change.
+   *
+   * The safety property is unchanged and asserted over all 170 corpus entries:
+   * input that already produces the right answer must attract nothing. A rule
+   * firing there would be a rule that is too broad, and the test says so.
+   */
+  return after.latex !== before.latex;
 }

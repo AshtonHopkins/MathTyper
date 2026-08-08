@@ -1,6 +1,7 @@
 import type { Block } from '../core/document/blocks.ts';
 import type { Diagnostic } from '../core/diagnostics.ts';
 import { needsRepair, needsRepairWhenSettled, unknownVocabulary } from './index.ts';
+import { rewrite } from '../core/rewrite/engine.ts';
 
 /**
  * Which line, if any, the repair layer should work on.
@@ -43,7 +44,17 @@ export function firstRepairTarget(blocks: readonly Block[]): RepairTarget | unde
 
     const unknownWords = unknownVocabulary(block.source);
     const { diagnostics, partial } = block.result;
-    if (!needsRepairWhenSettled(diagnostics, unknownWords, partial)) continue;
+
+    // A matching rewrite rule is its own reason to consult the ladder.
+    //
+    // The gate asks "did the compiler fail?", and the hardest failures are the
+    // ones where it did not: `the product of a and b` compiles cleanly into a
+    // big-operator product over a conjunction. No diagnostic, no hole, nothing
+    // for the gate to see. A rule written from an observed failure *is* the
+    // detection, so it is allowed to speak even when the gate stays shut.
+    if (!needsRepairWhenSettled(diagnostics, unknownWords, partial) && !hasRewrite(block.source)) {
+      continue;
+    }
 
     return {
       line: block.line,
@@ -55,3 +66,12 @@ export function firstRepairTarget(blocks: readonly Block[]): RepairTarget | unde
   }
   return undefined;
 }
+
+/**
+ * Does any rewrite rule fire on this line?
+ *
+ * Only the match matters here, not the result — whether the proposal is worth
+ * offering is `RewriteProvider`'s decision, and duplicating that judgement would
+ * mean two places to keep in step.
+ */
+const hasRewrite = (source: string): boolean => rewrite(source).length > 0;

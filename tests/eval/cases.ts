@@ -120,9 +120,9 @@ export const EVAL_CASES: readonly EvalCase[] = [
   { input: 'the cardinality S', gold: 'cardinality of S', category: 'orphan-phrase-word' },
   { input: 'x raised 2', gold: 'x to the power of 2', category: 'orphan-phrase-word' },
   { input: 'the identity matrix', gold: 'I', category: 'orphan-phrase-word' },
-  { input: 'the real numbers', gold: 'R', category: 'orphan-phrase-word' },
-  { input: 'the natural numbers', gold: 'N', category: 'orphan-phrase-word' },
-  { input: 'the complex numbers', gold: 'C', category: 'orphan-phrase-word' },
+  { input: 'the real numbers', gold: 'reals', category: 'orphan-phrase-word', note: 'Gold was plain `R`; ℝ is the conventional notation and the compiler already produced it.' },
+  { input: 'the natural numbers', gold: 'naturals', category: 'orphan-phrase-word' },
+  { input: 'the complex numbers', gold: 'complexes', category: 'orphan-phrase-word' },
 
   // --- genuinely unknown vocabulary ----------------------------------------
   { input: 'antiderivative of f', gold: 'integral of f', category: 'unknown-vocabulary' },
