@@ -422,7 +422,17 @@ export function parseQuantifier(ctx: ParserContext): Node {
     : { kind: 'Quantifier', quantifier, variable, domain, body, span };
 }
 
-/** `probability of A given B`, `expected value of X` */
+/**
+ * Operators taking two separate arguments rather than one event.
+ *
+ * This distinction is why `and` cannot be handled uniformly. `probability of A
+ * and B` is the probability of a *conjunction* and must stay a `Logic` node;
+ * `covariance of X and Y` is a two-place function and `X ∧ Y` is meaningless in
+ * it. Scoping the separator to these two operators keeps both readings correct.
+ */
+const TWO_PLACE: ReadonlySet<ProbabilityKind> = new Set<ProbabilityKind>(['Cov', 'Corr']);
+
+/** `probability of A given B`, `expected value of X`, `covariance of X and Y` */
 export function parseProbability(ctx: ParserContext): Node {
   const token = ctx.stream.advance();
   const start = token.span.start;
@@ -430,9 +440,35 @@ export function parseProbability(ctx: ParserContext): Node {
 
   ctx.stream.match('of');
 
-  const event = EXPRESSION_START.has(ctx.stream.current.type)
-    ? ctx.parseRelation()
+  const twoPlace = TWO_PLACE.has(operator);
+
+  // How far the event reaches depends on the operator, and both readings were
+  // wrong before this. A one-place operator takes a full expression, so
+  // `probability of A and B` is the probability of a conjunction — parsing it at
+  // relation level left the `and` outside the parentheses and produced
+  // `P(A) ∧ B`. A two-place operator stops at relation level precisely so the
+  // `and` survives to be read as a separator below.
+  let event = EXPRESSION_START.has(ctx.stream.current.type)
+    ? twoPlace
+      ? ctx.parseRelation()
+      : ctx.parseExpression()
     : incomplete('an event', { start: ctx.stream.lastEnd, end: ctx.stream.lastEnd });
+
+  // A second argument for the two-place operators. `and` and `,` both separate,
+  // because both are how people write it. Measured before this existed:
+  // `covariance of X and Y` emitted `\operatorname{Cov}(X) \land Y`, which
+  // compiles, renders, and means something nobody wrote.
+  if (twoPlace && (ctx.stream.check('and') || ctx.stream.check('comma'))) {
+    ctx.stream.advance();
+    const second = EXPRESSION_START.has(ctx.stream.current.type)
+      ? ctx.parseRelation()
+      : incomplete('a second variable', { start: ctx.stream.lastEnd, end: ctx.stream.lastEnd });
+    event = {
+      kind: 'List',
+      items: [event, second],
+      span: { start: event.span.start, end: second.span.end },
+    };
+  }
 
   let given: Node | undefined;
   if (ctx.stream.match('given')) {

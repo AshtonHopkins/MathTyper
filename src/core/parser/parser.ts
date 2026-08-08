@@ -379,7 +379,12 @@ class Parser implements ParserContext {
    * new factor would turn every subtraction into a product.
    */
   private canStartJuxtaposition(): boolean {
-    const type = this.stream.current.type;
+    return this.canStartJuxtapositionAt(0);
+  }
+
+  /** The same test, `ahead` tokens further on, for deciding what an operator is. */
+  private canStartJuxtapositionAt(ahead: number): boolean {
+    const type = this.stream.peek(ahead).type;
     if (type === 'minus' || type === 'plus' || type === 'plusminus' || type === 'minusplus') return false;
     if (type === 'differential' && this.integralDepth > 0) return false;
     if ((type === 'pipe' || type === 'norm') && this.barDepth > 0) return false;
@@ -509,6 +514,31 @@ class Parser implements ParserContext {
           this.stream.advance();
           const style = (token.value ?? 'hat') as AccentStyle;
           expr = { kind: 'Accent', style, operand: expr, span: this.spanFrom(expr.span.start) };
+          continue;
+        }
+
+        /**
+         * `x dot` is Newton's derivative; `x dot y` is a product.
+         *
+         * A genuine collision rather than a missing entry: `dot` is the `cdot`
+         * multiplication operator, which made the time-derivative accent
+         * unreachable in the singular even though `x double dot` already gave
+         * `\ddot{x}`. Before this, `x dot` emitted `x \cdot \square` — a product
+         * with a hole where the second operand should be.
+         *
+         * Resolved by what follows rather than by a new word, which is the same
+         * shape as the four contextual counters this parser already keeps: a
+         * `dot` with no operand after it cannot be multiplication, because
+         * multiplication needs something to multiply.
+         */
+        case 'cdot': {
+          // `return`, not `break`: this switch sits inside a loop, so breaking
+          // out of it would re-examine the same token forever until `guard()`
+          // capped the iteration — which is exactly what happened, and what the
+          // corpus no-op property caught.
+          if (this.canStartJuxtapositionAt(1)) return expr;
+          this.stream.advance();
+          expr = { kind: 'Accent', style: 'dot', operand: expr, span: this.spanFrom(expr.span.start) };
           continue;
         }
 
@@ -1233,6 +1263,20 @@ class Parser implements ParserContext {
           ? num(rawOrder, token.span)
           : ident(rawOrder, token.span);
 
+    /**
+     * `d by dt of x` names its variable first, the way physicists write it.
+     *
+     * The operator form puts the differential immediately after the `d`, so the
+     * variable arrives before the expression rather than after it in a `with
+     * respect to` clause. Reading it here rather than adding a second
+     * construct keeps one derivative node with two surface forms.
+     */
+    let leading: Node | undefined;
+    if (this.stream.check('differential')) {
+      const differential = this.stream.advance();
+      leading = ident(differential.value ?? differential.text.slice(1), differential.span);
+    }
+
     this.stream.match('of');
 
     const expr = EXPRESSION_START.has(this.stream.current.type)
@@ -1240,7 +1284,9 @@ class Parser implements ParserContext {
       : incomplete('an expression to differentiate', { start: this.stream.lastEnd, end: this.stream.lastEnd });
 
     let variable: Node;
-    if (this.stream.match('wrt')) {
+    if (leading !== undefined) {
+      variable = leading;
+    } else if (this.stream.match('wrt')) {
       variable = this.parseTightOperand('a variable');
     } else {
       variable = incomplete('a variable', { start: this.stream.lastEnd, end: this.stream.lastEnd });

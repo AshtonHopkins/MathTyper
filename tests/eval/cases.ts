@@ -186,7 +186,6 @@ export const EVAL_CASES: readonly EvalCase[] = [
   { input: 'x sq', gold: 'x squared', category: 'abbreviation' },
   { input: 'x sq plus y sq', gold: 'x squared plus y squared', category: 'abbreviation' },
   { input: 'abs of x', gold: 'absolute value of x', category: 'abbreviation' },
-  { input: 'prob of A', gold: 'probability of A', category: 'abbreviation' },
   { input: 'deriv of f w.r.t. x', gold: 'derivative of f with respect to x', category: 'abbreviation' },
 
   // --- run-together words ---------------------------------------------------

@@ -124,6 +124,7 @@ const PROBABILITY: Readonly<Record<ProbabilityKind, { head: string; open: string
   Var: { head: '\\operatorname{Var}', open: '(', close: ')' },
   Cov: { head: '\\operatorname{Cov}', open: '(', close: ')' },
   Corr: { head: '\\operatorname{Corr}', open: '(', close: ')' },
+  SD: { head: '\\operatorname{SD}', open: '(', close: ')' },
 };
 
 /** The placeholder rendered where the user has not finished typing. */

@@ -270,6 +270,16 @@ export const PHRASES: readonly PhraseEntry[] = [
   p('derivative', 'derivative', '1'),
   p('with respect to', 'wrt'),
   p('wrt', 'wrt'),
+  // `w.r.t.` deliberately absent: the trie matches whole words and the scanner
+  // emits each `.` as its own token, so no phrase entry can ever match it.
+  // Punctuated abbreviations belong to the rewrite layer.
+
+  // The operator form, where the variable comes first: `d by dt of x`. The
+  // parser reads the differential that follows as the variable, so one node
+  // covers both this and `derivative of x with respect to t`.
+  p('d by', 'derivative', '1'),
+  p('d over', 'derivative', '1'),
+  p('little d by', 'derivative', '1'),
 
   // --- containers ----------------------------------------------------------
   p('column vector', 'vector', 'column'),
@@ -278,6 +288,21 @@ export const PHRASES: readonly PhraseEntry[] = [
   p('identity matrix', 'matrix', 'identity'),
   p('matrix', 'matrix', 'bracket'),
   p('determinant of', 'func', 'det'),
+
+  // Vector calculus written out in words. `curl`, `div` and `grad` were already
+  // recognised as bare function names; the spelled-out forms people actually
+  // type were not, and fell through to a product of single letters.
+  p('divergence of', 'func', 'div'),
+  p('divergence', 'func', 'div'),
+  p('the divergence of', 'func', 'div'),
+  p('curl of', 'func', 'curl'),
+  // `laplacian of` is deliberately absent. Routing it through `func` renders
+  // `\operatorname{laplacian}` — upright text where the convention is ∇² — and a
+  // wrong-looking output is worse than a missing one. It needs `\nabla^2`
+  // applied to an operand, which is a restructuring and belongs to the rewrite
+  // layer. `del squared phi` already produces the right thing today.
+  p('trace of', 'func', 'tr'),
+  p('rank of', 'func', 'rank'),
   p('piecewise', 'piecewise'),
   p('cases', 'piecewise'),
   p('otherwise', 'otherwise'),
@@ -310,6 +335,20 @@ export const PHRASES: readonly PhraseEntry[] = [
   p('covariance', 'probability', 'Cov'),
   p('correlation of', 'probability', 'Corr'),
   p('correlation', 'probability', 'Corr'),
+
+  // Statistics vocabulary the corpus never exercised, because the corpus was
+  // written from calculus and linear algebra. Probing the fields the evaluation
+  // data will come from found these missing rather than wrong.
+  p('standard deviation of', 'probability', 'SD'),
+  p('standard deviation', 'probability', 'SD'),
+  p('std dev of', 'probability', 'SD'),
+  p('stdev of', 'probability', 'SD'),
+  p('prob of', 'probability', 'P'),
+  p('prob', 'probability', 'P'),
+  p('exp value of', 'probability', 'E'),
+  p('var of', 'probability', 'Var'),
+  p('cov of', 'probability', 'Cov'),
+  p('corr of', 'probability', 'Corr'),
   p('given that', 'given'),
   p('conditioned on', 'given'),
   p('given', 'given'),

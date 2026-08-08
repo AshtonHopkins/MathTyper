@@ -264,6 +264,44 @@ export const CORPUS: readonly CorpusEntry[] = [
   { input: 'lim as n goes to inf of 1 over n', latex: '\\lim_{n \\to \\infty} \\frac{1}{n}' },
   { input: 'sum from i=1 to n of i', latex: '\\sum_{i = 1}^n i', note: 'Symbolic "=" in a bound, not just the word.' },
   { input: 'det A', latex: '\\det A' },
+
+  // --- statistics and physics, added with the fields the evaluation data
+  //     will come from ---------------------------------------------------
+  //
+  // Four of these were silent wrong answers before, not gaps: they compiled,
+  // rendered, and meant something nobody wrote. Pinned so they stay fixed.
+  {
+    input: 'covariance of X and Y',
+    latex: '\\operatorname{Cov}\\left(X, Y\\right)',
+    note: 'Was Cov(X) ∧ Y — `and` bound as logical conjunction inside a two-place operator.',
+  },
+  { input: 'correlation of X and Y', latex: '\\operatorname{Corr}\\left(X, Y\\right)' },
+  { input: 'covariance of X, Y', latex: '\\operatorname{Cov}\\left(X, Y\\right)' },
+  {
+    input: 'probability of A and B',
+    latex: 'P\\left(A \\land B\\right)',
+    note: 'Was P(A) ∧ B. A one-place operator takes a whole expression, so the conjunction belongs inside.',
+  },
+  {
+    input: 'x dot',
+    latex: '\\dot{x}',
+    note: 'Was x · □. `dot` is the multiplication operator; with nothing to multiply it is Newton’s derivative.',
+  },
+  { input: 'x dot y', latex: 'x \\cdot y', note: 'Still a product — something follows.' },
+  { input: 'theta dot', latex: '\\dot{\\theta}' },
+  { input: 'x double dot', latex: '\\ddot{x}' },
+  {
+    input: 'd by dt of x',
+    latex: '\\frac{dx}{dt}',
+    note: 'The operator form names its variable first; was read as a product of letters.',
+  },
+  { input: 'd by dx of x squared', latex: '\\frac{d}{dx}\\left(x^2\\right)' },
+  { input: 'standard deviation of X', latex: '\\operatorname{SD}\\left(X\\right)' },
+  { input: 'divergence of F', latex: '\\operatorname{div} F' },
+  { input: 'curl of F', latex: '\\operatorname{curl} F' },
+  { input: 'trace of A', latex: '\\operatorname{tr} A' },
+  { input: 'prob of A given B', latex: 'P\\left(A \\mid B\\right)' },
+  { input: 'expectation of X plus Y', latex: '\\mathbb{E}\\left[X + Y\\right]' },
 ];
 
 /**

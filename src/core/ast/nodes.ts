@@ -414,7 +414,7 @@ export interface QuantifierNode extends Base<'Quantifier'> {
   readonly body: Node;
 }
 
-export type ProbabilityKind = 'P' | 'E' | 'Var' | 'Cov' | 'Corr';
+export type ProbabilityKind = 'P' | 'E' | 'Var' | 'Cov' | 'Corr' | 'SD';
 
 export interface ProbabilityNode extends Base<'Probability'> {
   readonly operator: ProbabilityKind;
