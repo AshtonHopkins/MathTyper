@@ -1,0 +1,10 @@
+# Pinned to minor versions: a training run nobody can reproduce is a training
+# run nobody can debug, and "it worked last month" is not a result.
+transformers>=4.46,<5
+torch>=2.4
+datasets>=3.0,<4
+accelerate>=1.0,<2
+sentencepiece>=0.2
+onnx>=1.17
+onnxruntime>=1.19
+optimum[onnxruntime]>=1.23

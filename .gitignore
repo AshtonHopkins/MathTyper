@@ -36,3 +36,6 @@ src-tauri/gen/
 
 # Generated training data — reproducible from a seed, not worth versioning
 data/
+
+# Trained weights and predictions — reproducible from the data and a seed
+model/out/

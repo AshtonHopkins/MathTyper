@@ -25,7 +25,9 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "eval:human": "tsx tools/eval/run.ts --human",
-    "dataset": "tsx tools/dataset/build.ts"
+    "dataset": "tsx tools/dataset/build.ts",
+    "model:inputs": "tsx tools/eval/score-model.ts --emit-inputs model/out/eval-inputs.json",
+    "model:score": "tsx tools/eval/score-model.ts --predictions model/out/predictions.json"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.6",
